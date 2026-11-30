@@ -71,4 +71,50 @@ class DreamScarCycleSpec extends AnyFunSuite with Matchers {
     DreamScarCycle.isDreamCourtBoss("Ferumbras") shouldBe false
     DreamScarCycle.isDreamCourtBoss("") shouldBe false
   }
+
+  test("stepsForward counts how far ahead one boss is of another") {
+    DreamScarCycle.stepsForward("Alptramun", "Izcandar the Banished") shouldBe Some(1)
+    DreamScarCycle.stepsForward("Izcandar the Banished", "Izcandar the Banished") shouldBe Some(0)
+    DreamScarCycle.stepsForward("Izcandar the Banished", "Alptramun") shouldBe Some(4)
+    DreamScarCycle.stepsForward("Plagueroot", "Ferumbras") shouldBe None
+  }
+
+  // Header already rolled to today's default (Izcandar) while the DPL table is
+  // still yesterday, when the majority was Alptramun and Dia was on Plagueroot.
+  test("a table lagging the most-worlds sentence is shifted until its majority matches") {
+    val stale = Map(
+      "Dia" -> "Plagueroot",
+      "Aethera" -> "Alptramun",
+      "Blumera" -> "Alptramun",
+      "Bravoria" -> "Alptramun",
+      "Antica" -> "Maxxenius"
+    )
+    val (aligned, steps) = DreamScarCycle.alignTableToMostWorlds(stale, Some("Izcandar the Banished"))
+    steps shouldBe 1
+    aligned("Dia") shouldBe "Malofur Mangrinder"
+    aligned("Aethera") shouldBe "Izcandar the Banished"
+    aligned("Antica") shouldBe "Alptramun"
+  }
+
+  test("a table already on the most-worlds boss is left alone") {
+    val current = Map(
+      "Dia" -> "Malofur Mangrinder",
+      "Aethera" -> "Izcandar the Banished",
+      "Blumera" -> "Izcandar the Banished"
+    )
+    DreamScarCycle.alignTableToMostWorlds(current, Some("Izcandar the Banished")) shouldBe (current, 0)
+  }
+
+  test("no most-worlds boss means no table alignment") {
+    val bosses = Map("Dia" -> "Plagueroot")
+    DreamScarCycle.alignTableToMostWorlds(bosses, None) shouldBe (bosses, 0)
+  }
+
+  test("bossFor matches the world ignoring case before falling back to the default") {
+    val bosses = Map("Dia" -> "Malofur Mangrinder", "Unknown" -> "Izcandar the Banished")
+    DreamScarCycle.bossFor(bosses, "dia") shouldBe "Malofur Mangrinder"
+    DreamScarCycle.bossFor(bosses, " Dia ") shouldBe "Malofur Mangrinder"
+    DreamScarCycle.bossFor(bosses, "Secura") shouldBe "Izcandar the Banished"
+    DreamScarCycle.bossFor(Map.empty, "Dia") shouldBe "Unknown"
+  }
 }

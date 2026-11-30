@@ -67,5 +67,14 @@ case class BossEntry(world: String, boss: String)
  *  It matters because the page is served from Fandom's parser cache and
  *  regularly lags behind — the page itself carries a "purge the cache" link for
  *  exactly this — so the caller can compare it against the real game day and
- *  tell a fresh read from a stale one. None when the page didn't say. */
-case class DreamScarSnapshot(renderedDay: Option[java.time.DayOfWeek], bosses: List[BossEntry])
+ *  tell a fresh read from a stale one. None when the page didn't say.
+ *
+ *  `mostWorlds` is the boss the same sentence names for the default offset
+ *  ("on most worlds should be …"). That sentence is ordinary wikitext, while
+ *  the per-world table is a DPL query with its own cache, so the sentence can
+ *  already name today's boss while every row is still yesterday's. */
+case class DreamScarSnapshot(
+  renderedDay: Option[java.time.DayOfWeek],
+  bosses: List[BossEntry],
+  mostWorlds: Option[String] = None
+)

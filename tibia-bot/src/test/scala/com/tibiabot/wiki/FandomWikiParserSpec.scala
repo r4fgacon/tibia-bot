@@ -43,6 +43,11 @@ class FandomWikiParserSpec extends AnyFunSuite with Matchers {
     FandomWikiParser.parseDreamScarDay("<p>Today is Blursday</p>") shouldBe None
   }
 
+  test("parseMostWorldsBoss reads the default boss named in the opening sentence") {
+    FandomWikiParser.parseMostWorldsBoss(dayHtml) shouldBe Some("Maxxenius")
+    FandomWikiParser.parseMostWorldsBoss("<p>no sentence here</p>") shouldBe None
+  }
+
   test("parseDreamScarSnapshot returns the day and the table from one read") {
     val html =
       dayHtml +
@@ -53,7 +58,8 @@ class FandomWikiParserSpec extends AnyFunSuite with Matchers {
 
     FandomWikiParser.parseDreamScarSnapshot(html) shouldBe DreamScarSnapshot(
       Some(DayOfWeek.WEDNESDAY),
-      List(BossEntry("Victoris", "Malofur Mangrinder")))
+      List(BossEntry("Victoris", "Malofur Mangrinder")),
+      Some("Maxxenius"))
   }
 
   test("parseCreatureNames keeps /wiki/ creature links, dedups, drops namespaced/list links") {

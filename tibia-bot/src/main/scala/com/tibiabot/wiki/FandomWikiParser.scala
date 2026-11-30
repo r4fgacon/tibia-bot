@@ -16,10 +16,14 @@ object FandomWikiParser {
    *  worlds should be …" — the day the cached render was built for. */
   private val TodayIs = """Today is (\w+)""".r
 
-  /** The boss table plus the day the page thinks it is, together — a caller
-   *  checking freshness needs both from the same read. */
+  /** The same sentence names the default-offset boss. Stop at the period so a
+   *  later sentence can't get pulled in. */
+  private val MostWorlds = """boss on most worlds should be ([^.]+)""".r
+
+  /** The boss table, the day the page thinks it is, and the most-worlds boss,
+    *  together — a caller checking freshness needs all three from the same read. */
   def parseDreamScarSnapshot(html: String): DreamScarSnapshot =
-    DreamScarSnapshot(parseDreamScarDay(html), parseDreamScarBosses(html))
+    DreamScarSnapshot(parseDreamScarDay(html), parseDreamScarBosses(html), parseMostWorldsBoss(html))
 
   /** The weekday the page states it was rendered for, if it states one. Read
    *  off the document's text rather than its markup, since the sentence is
@@ -27,6 +31,12 @@ object FandomWikiParser {
   def parseDreamScarDay(html: String): Option[DayOfWeek] =
     TodayIs.findFirstMatchIn(Jsoup.parse(html).text())
       .flatMap(m => Try(DayOfWeek.valueOf(m.group(1).toUpperCase)).toOption)
+
+  /** The boss the opening sentence names for most worlds, if it names one. */
+  def parseMostWorldsBoss(html: String): Option[String] =
+    MostWorlds.findFirstMatchIn(Jsoup.parse(html).text())
+      .map(_.group(1).trim)
+      .filter(_.nonEmpty)
 
   def parseDreamScarBosses(html: String): List[BossEntry] = {
 

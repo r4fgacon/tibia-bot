@@ -46,4 +46,55 @@ object DreamScarCycle {
    *  cache that hasn't rolled over yet. */
   def daysBehind(rendered: DayOfWeek, expected: DayOfWeek): Int =
     Math.floorMod(expected.getValue - rendered.getValue, 7)
+
+  /** Steps forward through the cycle that turn `from` into `to`, 0-4. None when
+   *  either name isn't a Dream Courts boss. */
+  def stepsForward(from: String, to: String): Option[Int] =
+    for {
+      start <- indexOfBoss.get(from)
+      end <- indexOfBoss.get(to)
+    } yield Math.floorMod(end - start, bossCycle.length)
+
+  /** The boss named most often. On a tie, the first one in `bosses` wins. */
+  def modalBoss(bosses: Iterable[String]): Option[String] = {
+    val names = bosses.iterator.filter(_.nonEmpty).toList
+    if (names.isEmpty) None
+    else {
+      val counts = names.groupBy(identity).view.mapValues(_.size)
+      val best = counts.values.max
+      names.find(name => counts(name) == best)
+    }
+  }
+
+  /** Shift a per-world table until its most common boss is `mostWorlds`.
+   *
+   *  The page's "most worlds" sentence and the DPL table are cached apart, so
+   *  the sentence can already name today's default boss while the rows are
+   *  still yesterday's. The default offset is what most worlds share, so the
+   *  majority of the table is that phase. Returns the map and how many days it
+   *  was moved; 0 when there is nothing to correct. */
+  def alignTableToMostWorlds(
+    bosses: Map[String, String],
+    mostWorlds: Option[String]
+  ): (Map[String, String], Int) = {
+    val steps = (for {
+      header <- mostWorlds
+      mode <- modalBoss(bosses.values)
+      gap <- stepsForward(mode, header)
+    } yield gap).getOrElse(0)
+    if (steps == 0) (bosses, 0)
+    else (shiftAllBossesUp(bosses, steps), steps)
+  }
+
+  /** The boss for `world`, matching the world name without caring about case.
+   *  A miss falls back to the page's default ("Unknown", the most-worlds boss)
+   *  and then to the literal "Unknown". */
+  def bossFor(bosses: Map[String, String], world: String): String = {
+    val name = world.trim
+    bosses
+      .get(name)
+      .orElse(bosses.collectFirst { case (key, boss) if key.equalsIgnoreCase(name) => boss })
+      .orElse(bosses.get("Unknown"))
+      .getOrElse("Unknown")
+  }
 }

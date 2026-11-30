@@ -1950,11 +1950,7 @@ object BotApp extends App with StrictLogging {
                 }
               }
 
-              val dreamScarDaily =
-                dreamScar
-                  .get(lastWorld)
-                  .orElse(dreamScar.get("Unknown"))
-                  .getOrElse("Unknown")
+              val dreamScarDaily = domain.time.DreamScarCycle.bossFor(dreamScar, lastWorld)
 
               val rashidLocation = ServerSaveSchedule.rashidLocation(ServerSaveSchedule.gameDayOfWeek(ZonedDateTime.now(domain.time.Clock.Berlin)))
               val rashidEmbed = new EmbedBuilder()
@@ -2414,11 +2410,7 @@ object BotApp extends App with StrictLogging {
    *  world, appended after the boosted embeds in the notifications message.
    *  Reads the live dreamScar map and dromeTime. */
   private def serverSaveExtraEmbeds(world: String): List[MessageEmbed] = {
-    val dreamScarDaily =
-      dreamScar
-        .get(world)
-        .orElse(dreamScar.get("Unknown"))
-        .getOrElse("Unknown")
+    val dreamScarDaily = domain.time.DreamScarCycle.bossFor(dreamScar, world)
     val rashidLocation = ServerSaveSchedule.rashidLocation(ServerSaveSchedule.gameDayOfWeek(ZonedDateTime.now(domain.time.Clock.Berlin)))
     val rashidEmbed = new EmbedBuilder()
       .setDescription(s"Today Rashid can be found in:\n### ${Config.indentEmoji}${Config.goldEmoji} **[${rashidLocation}](https://tibia.fandom.com/wiki/Rashid)**")
@@ -2587,7 +2579,14 @@ object BotApp extends App with StrictLogging {
    *  "click here to purge the cache" link for exactly this — so a read taken at
    *  the wrong moment is a day stale. It does state the day it was rendered
    *  for, and the rotation advances one step per day, so a stale render is both
-   *  detectable and correctable rather than something we have to discard. */
+   *  detectable and correctable rather than something we have to discard.
+   *
+   *  The per-world table can lag on its own: it is a DPL query, and its cache
+   *  can still hold yesterday's rows after the opening sentence has already
+   *  rolled to today's most-worlds boss. Comparing weekdays misses that,
+   *  because the sentence and the game day already agree, and the notification
+   *  then posts yesterday's boss. The table is shifted until its majority
+   *  matches that sentence before the weekday correction runs. */
   def fetchDreamScarBosses(): Option[Map[String, String]] = {
     val snapshot =
       try wikiClient.dreamScarSnapshot()
@@ -2600,7 +2599,12 @@ object BotApp extends App with StrictLogging {
       logger.warn("The Dream Courts wiki page returned no boss table")
       None
     } else {
-      val fetched = snapshot.bosses.map(e => e.world -> e.boss).toMap
+      val table = snapshot.bosses.collect { case domain.BossEntry(world, boss) if world != "Unknown" => world -> boss }.toMap
+      val (aligned, tableLag) = domain.time.DreamScarCycle.alignTableToMostWorlds(table, snapshot.mostWorlds)
+      if (tableLag != 0)
+        logger.warn(s"The Dream Courts boss table is $tableLag day(s) behind the page's most-worlds boss (${snapshot.mostWorlds.getOrElse("?")}) — advancing the table")
+      val headerBoss = snapshot.mostWorlds.orElse(snapshot.bosses.collectFirst { case domain.BossEntry("Unknown", boss) => boss })
+      val fetched = headerBoss.map(boss => aligned + ("Unknown" -> boss)).getOrElse(aligned)
       val gameDay = ServerSaveSchedule.gameDayOfWeek(ZonedDateTime.now(domain.time.Clock.Berlin))
       snapshot.renderedDay match {
         case None =>
