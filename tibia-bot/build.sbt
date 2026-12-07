@@ -129,4 +129,13 @@ libraryDependencies += "org.jsoup" % "jsoup" % "1.23.2"
 libraryDependencies += "io.circe" %% "circe-core" % "0.14.16"
 libraryDependencies += "io.circe" %% "circe-parser" % "0.14.16"
 
+// Written into the packaged classpath so the running bot can say which build
+// it is (notifications-channel startup line) without another plugin. `sbt run`
+// regenerates it on Compile the same way.
+Compile / resourceGenerators += Def.task {
+  val file = (Compile / resourceManaged).value / "bot-version.txt"
+  IO.write(file, version.value)
+  Seq(file)
+}.taskValue
+
 resolvers += "jitpack" at "https://jitpack.io"

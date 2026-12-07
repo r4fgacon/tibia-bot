@@ -2360,6 +2360,38 @@ object BotApp extends App with StrictLogging {
       }
 
       startUpComplete = true
+      announceVersionOnNotifications()
+    }
+  }
+
+  /** One line on each guild's notifications channel naming this build.
+   *
+   *  Fired once the full boot path finishes — not when `/setup` starts a single
+   *  world mid-flight — so a restart is what shows up, not every config change.
+   *  Secondaries stay quiet: they share the same channels as the primary and
+   *  would otherwise double the line. */
+  private def announceVersionOnNotifications(): Unit = {
+    if (Config.BotRole.current == Config.BotRole.Secondary) ()
+    else {
+      val line = s"Online — version **${Config.version}**"
+      logger.info(s"Startup: $line")
+      discordGateway.guilds.foreach { guild =>
+        if (checkConfigDatabase(guild)) {
+          val channelId = discordRetrieveConfig(guild).getOrElse("boosted_channel", "0")
+          if (channelId != "0") {
+            val channel = guild.getTextChannelById(channelId)
+            if (channel != null && channel.canTalk()) {
+              outboundSender.enqueue("startup-version") { () =>
+                channel.sendMessage(line).setSuppressedNotifications(true).queue(
+                  null,
+                  (error: Throwable) =>
+                    logger.warn(s"Failed to post startup version in guild '${guild.getId}' ('${guild.getName}')", error)
+                )
+              }
+            }
+          }
+        }
+      }
     }
   }
 

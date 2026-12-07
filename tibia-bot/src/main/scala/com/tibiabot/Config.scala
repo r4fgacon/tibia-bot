@@ -13,6 +13,18 @@ object Config {
   private val discord = ConfigFactory.load().getConfig("discord-config")
   private val mappings = ConfigFactory.load().getConfig("mapping-config")
 
+  /** The `version` from build.sbt, written into `bot-version.txt` at compile.
+   *  Posted to each guild's notifications channel when the bot comes up. */
+  val version: String =
+    Option(getClass.getResourceAsStream("/bot-version.txt")) match {
+      case None => "dev"
+      case Some(in) =>
+        try {
+          val text = scala.io.Source.fromInputStream(in).mkString.trim
+          if (text.nonEmpty) text else "dev"
+        } finally in.close()
+    }
+
   val token: String = discord.getString("token")
   val postgresHost: String = discord.getString("postgres-host")
   val postgresPassword: String = discord.getString("postgres-password")
