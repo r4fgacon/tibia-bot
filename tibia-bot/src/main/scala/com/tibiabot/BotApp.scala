@@ -1188,7 +1188,8 @@ object BotApp extends App with StrictLogging {
         .filter(channel => channel.canTalk() || !Config.prod),
     send = (channel, message) =>
       outboundSender.enqueue("skill-up") { () =>
-        channel.sendMessage(message).setSuppressedNotifications(true).queue(null, null)
+        // Same as level-ups: keep the character URL, drop Discord's link preview.
+        channel.sendMessage(message).setSuppressedNotifications(true).setSuppressEmbeds(true).queue(null, null)
       },
     onPosted = (world, count, guildLabel) => {
       val summary = if (count == 1) "1 player advanced a skill" else s"$count players advanced a skill"

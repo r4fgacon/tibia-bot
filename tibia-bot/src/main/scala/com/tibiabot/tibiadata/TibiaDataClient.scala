@@ -38,6 +38,10 @@ class TibiaDataClient(
 
   private val publicApi = s"https://${TibiaDataClient.PublicHost}"
   private val characterUrl = s"$publicApi/v4/character/"
+  /** Staging edge used when the public character endpoint is down — see
+   *  [[fetchCharacterOnDemand]]. Not used by the poll: that traffic would
+   *  swamp staging the moment production character started 502ing. */
+  private val characterDevUrl = s"https://${TibiaDataClient.DevHost}/v4/character/"
   private val guildUrl = s"$publicApi/v4/guild/"
 
   private val retryPolicy = new RetryPolicy()
@@ -281,13 +285,46 @@ class TibiaDataClient(
    *  method files every parse into the `cacheAge` histogram, and the command path
    *  is excluded from it on purpose — see `unmarshalCharacter`. A pasted list is
    *  still a person typing, however many names it holds.
+   *
+   *  Falls back to [[TibiaDataClient.DevHost]] when the public character edge
+   *  fails after those retries: the status page only pings the Kong root, so a
+   *  `/v4/character` 502 can sit behind a green light and leave every add stuck
+   *  on "Couldn't check". Staging answers the same sheets; the poll stays on
+   *  public only, so a production outage cannot redirect a world's worth of
+   *  traffic onto it.
    */
   override def getCharacterOnDemand(name: String): Future[Either[String, CharacterResponse]] = {
     val encodedName = URLEncoder.encode(name, "UTF-8").replaceAll("\\+", "%20")
-    fetch[CharacterResponse](
-      s"$characterUrl$encodedName",
-      resp => s"Failed to get character: '${encodedName.replaceAll("%20", " ")}' with status: '${resp.status}'",
-      s"Failed to parse character: '${encodedName.replaceAll("%20", " ")}'")
+    fetchCharacterOnDemand(encodedName)
+  }
+
+  /** Public character sheet first; staging only after that answer is a failure.
+   *
+   *  A `Right` with an empty name is kept — that is TibiaData's real "no such
+   *  character", not an outage. A `Left` or a failed Future (retries gave up on
+   *  a connection) both try [[characterDevUrl]] once. */
+  private def fetchCharacterOnDemand(encodedName: String): Future[Either[String, CharacterResponse]] = {
+    val display = encodedName.replaceAll("%20", " ")
+    val contentTypeMessage: HttpResponse => String =
+      resp => s"Failed to get character: '$display' with status: '${resp.status}'"
+    val parseMessage = s"Failed to parse character: '$display'"
+
+    def from(base: String): Future[Either[String, CharacterResponse]] =
+      fetch[CharacterResponse](s"$base$encodedName", contentTypeMessage, parseMessage)
+
+    // Collapse a failed Future into Left first, so a connection reset and a
+    // gateway HTML page share one fallback path — and so a failure on staging
+    // itself is not caught and retried against staging again.
+    from(characterUrl)
+      .recover { case NonFatal(ex) => Left(ex.getMessage) }
+      .flatMap { result =>
+        if (!TibiaDataClient.shouldFallbackToDev(result)) Future.successful(result)
+        else {
+          val err = result.swap.getOrElse("unknown")
+          logger.warn(s"Public character API failed for '$display', falling back to ${TibiaDataClient.DevHost}: $err")
+          from(characterDevUrl)
+        }
+      }
   }
 
   def getKillerFallback(name: String): Future[Either[String, CharacterResponse]] = {
@@ -332,11 +369,9 @@ class TibiaDataClient(
     val reason = input._2
     val reasonText = input._3
     val encodedName = URLEncoder.encode(name, "UTF-8").replaceAll("\\+", "%20")
-    fetch[CharacterResponse](
-      s"$characterUrl${encodedName}",
-      resp => s"Failed to get character: '${encodedName.replaceAll("%20", " ")}' with status: '${resp.status}'",
-      s"Failed to parse character: '${encodedName.replaceAll("%20", " ")}'")
-      .map(unmarshalled => (unmarshalled, name, reason, reasonText))
+    // Same on-demand path as getCharacterOnDemand: a pasted reason-bearing add
+    // is still a one-shot lookup with no next poll to absorb a 502.
+    fetchCharacterOnDemand(encodedName).map(unmarshalled => (unmarshalled, name, reason, reasonText))
   }
 
   private def decodeResponse(response: HttpResponse): HttpResponse = {
@@ -354,18 +389,39 @@ class TibiaDataClient(
 }
 
 object TibiaDataClient {
-  /** The shared, Kong-cached instance. Every other host this client is pointed
-   *  at is one we run, so this single name is the whole of the split. */
+  /** The shared, Kong-cached production edge. */
   val PublicHost = "api.tibiadata.com"
 
-  /** Whether `uri` is going to the public API rather than to our own instance.
+  /** TibiaData's staging edge. Used only as a character-lookup fallback when
+   *  [[PublicHost]]'s `/v4/character` is failing — see
+   *  [[TibiaDataClient.fetchCharacterOnDemand]]. */
+  val DevHost = "dev.tibiadata.com"
+
+  /** Hosts that are TibiaData's shared edges rather than an instance we run.
+   *  Requests to either are filed under the public counter, not the local one. */
+  private val SharedHosts: Set[String] = Set(PublicHost, DevHost).map(_.toLowerCase)
+
+  /** Whether a failed public character lookup should be retried against
+   *  [[DevHost]].
+   *
+   *  A parsed sheet is never discarded: an empty name is TibiaData's real "no
+   *  such character", and staging would only confirm the same thing. A `Left`
+   *  means the public edge never answered, which is exactly when staging is
+   *  worth one attempt. */
+  private[tibiadata] def shouldFallbackToDev[A](result: Either[String, A]): Boolean =
+    result.isLeft
+
+  /** Whether `uri` is going to a TibiaData shared edge rather than to our own
+   *  instance.
    *
    *  A missing host reads as public: a relative URI is not something this
    *  client builds, and guessing "ours" for one would inflate the figure whose
-   *  only value is being literally true. */
+   *  only value is being literally true. Staging counts as shared too — it is
+   *  not an instance we run, and filing its traffic under the local counter
+   *  would make an outage fallback look like load on our droplet. */
   def isPublicHost(uri: org.apache.pekko.http.scaladsl.model.Uri): Boolean = {
     val host = uri.authority.host.address()
-    host.isEmpty || host.equalsIgnoreCase(PublicHost)
+    host.isEmpty || SharedHosts.contains(host.toLowerCase)
   }
 
   /** Whether `configuredHost` is an instance of our own rather than the public

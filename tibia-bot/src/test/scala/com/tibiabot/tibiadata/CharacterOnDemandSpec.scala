@@ -101,4 +101,16 @@ class CharacterOnDemandSpec extends AnyFunSuite with Matchers {
     policy.onResponse(503, None, attempt = 0, callerRetriesSoon = true) shouldBe
       RetryDecision.GiveUp
   }
+
+  /** When the public character edge is down after those retries, staging is the
+   *  next place to ask — but only then. A parsed empty sheet is a real miss. */
+  test("a failed public character lookup falls back to staging; a sheet does not") {
+    TibiaDataClient.shouldFallbackToDev(Left("502 Bad Gateway")) shouldBe true
+    TibiaDataClient.shouldFallbackToDev(Left("Failed to get character: 'Bubble' with status: '503 Service Unavailable'")) shouldBe true
+    TibiaDataClient.shouldFallbackToDev(Right("sheet")) shouldBe false
+  }
+
+  test("staging is the named fallback host") {
+    TibiaDataClient.DevHost shouldBe "dev.tibiadata.com"
+  }
 }

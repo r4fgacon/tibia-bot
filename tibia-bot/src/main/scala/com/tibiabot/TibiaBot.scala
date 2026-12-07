@@ -876,7 +876,9 @@ class TibiaBot(
     levelUpBuffer.values.foreach { case (channel, lines) =>
       lines.foreach(_ => worldMetrics.incrementLevels())
       presentation.ListEmbeds.pack(lines.toList, 1900).foreach { chunk =>
-        sendMessageWithRateLimit(channel, "level-up", message = chunk.stripPrefix("\n"))
+        // Keep the tibia.com character link clickable, but do not let Discord
+        // unfurl it into a link preview under every level-up line.
+        sendMessageWithRateLimit(channel, "level-up", message = chunk.stripPrefix("\n"), suppressEmbeds = true)
       }
       val summary = if (lines.size == 1) "1 player leveled up" else s"${lines.size} players leveled up"
       val discordLabel = s"""<span class="muted" title="Discord ID: ${channel.getGuild.getId}">&middot; ${channel.getGuild.getName}</span>"""
@@ -2205,17 +2207,18 @@ class TibiaBot(
     label: String,
     message: String = "",
     embed: Option[EmbedBuilder] = None,
-    suppressNotifications: Boolean = true
+    suppressNotifications: Boolean = true,
+    suppressEmbeds: Boolean = false
   ): Unit = {
     outboundSender.enqueue(label) { () =>
       embed match {
         case Some(e) =>
           if (message.nonEmpty)
-            channel.sendMessage(message).setEmbeds(e.build()).setSuppressedNotifications(suppressNotifications).queue(null, ignoreDeletedTarget)
+            channel.sendMessage(message).setEmbeds(e.build()).setSuppressedNotifications(suppressNotifications).setSuppressEmbeds(suppressEmbeds).queue(null, ignoreDeletedTarget)
           else
-            channel.sendMessageEmbeds(e.build()).setSuppressedNotifications(suppressNotifications).queue(null, ignoreDeletedTarget)
+            channel.sendMessageEmbeds(e.build()).setSuppressedNotifications(suppressNotifications).setSuppressEmbeds(suppressEmbeds).queue(null, ignoreDeletedTarget)
         case None =>
-          channel.sendMessage(message).setSuppressedNotifications(suppressNotifications).queue(null, ignoreDeletedTarget)
+          channel.sendMessage(message).setSuppressedNotifications(suppressNotifications).setSuppressEmbeds(suppressEmbeds).queue(null, ignoreDeletedTarget)
       }
     }
   }
