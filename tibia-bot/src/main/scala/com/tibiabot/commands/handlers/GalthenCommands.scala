@@ -1,6 +1,6 @@
 package com.tibiabot.commands.handlers
 
-import com.tibiabot.BotApp
+import com.tibiabot.{BotApp, Config}
 import com.tibiabot.domain.SatchelStamp
 import com.tibiabot.domain.time.SatchelCooldown
 import com.tibiabot.presentation.GalthenEmbeds
@@ -22,7 +22,7 @@ object GalthenCommands {
       case Some(satchelTimeList) if satchelTimeList.isEmpty =>
         embed.setColor(178877)
         if (tagOption.nonEmpty) embed.setFooter(s"Tag: ${tagOption.toLowerCase}")
-        embed.setDescription("This is a **[Galthen's Satchel](https://www.tibiawiki.com.br/wiki/Galthen's_Satchel)** cooldown tracker.\nMark the <:satchel:1030348072577945651> as **Collected** and I will message you when the 30 day cooldown expires.")
+        embed.setDescription(s"This is a **[Galthen's Satchel](https://www.tibiawiki.com.br/wiki/Galthen's_Satchel)** cooldown tracker.\nMark the ${Config.satchelEmoji} as **Collected** and I will message you when the 30 day cooldown expires.")
         embed.setThumbnail("https://www.tibiawiki.com.br/wiki/Special:Redirect/file/Galthen's_Satchel.gif")
         event.getHook.sendMessageEmbeds(embed.build()).addComponents(ActionRow.of(
           Button.success("galthenSet", "Collected"),
@@ -33,14 +33,14 @@ object GalthenCommands {
         val tagList = satchelTimeList.collect {
           case satchel if tagOption.equalsIgnoreCase(satchel.tag) =>
             val when = SatchelCooldown.expiresAtEpoch(satchel.when)
-            s"<:satchel:1030348072577945651> can be collected by **`${satchel.tag}`** <t:$when:R>"
+            s"${Config.satchelEmoji} can be collected by **`${satchel.tag}`** <t:$when:R>"
         }
 
         val fullList = satchelTimeList.collect {
           case satchel =>
             val when = SatchelCooldown.expiresAtEpoch(satchel.when)
             val displayTag = if (satchel.tag == "") Names.user(event.getUser.getName) else s"**`${satchel.tag}`**"
-            s"<:satchel:1030348072577945651> can be collected by $displayTag <t:$when:R>"
+            s"${Config.satchelEmoji} can be collected by $displayTag <t:$when:R>"
         }
 
         if (tagOption.isEmpty && fullList.nonEmpty) {
@@ -70,7 +70,7 @@ object GalthenCommands {
         } else {
           embed.setColor(178877)
           if (tagOption.nonEmpty) embed.setFooter(s"Tag: ${tagOption.toLowerCase}")
-          embed.setDescription("This is a **[Galthen's Satchel](https://www.tibiawiki.com.br/wiki/Galthen's_Satchel)** cooldown tracker.\nMark the <:satchel:1030348072577945651> as **Collected** and I will message you when the 30 day cooldown expires.")
+          embed.setDescription(s"This is a **[Galthen's Satchel](https://www.tibiawiki.com.br/wiki/Galthen's_Satchel)** cooldown tracker.\nMark the ${Config.satchelEmoji} as **Collected** and I will message you when the 30 day cooldown expires.")
           embed.setThumbnail("https://www.tibiawiki.com.br/wiki/Special:Redirect/file/Galthen's_Satchel.gif")
           event.getHook.sendMessageEmbeds(embed.build()).addComponents(ActionRow.of(
             Button.success("galthenSet", "Collected"),
@@ -81,7 +81,7 @@ object GalthenCommands {
       case None =>
         embed.setColor(178877)
         if (tagOption.nonEmpty) embed.setFooter(s"Tag: ${tagOption.toLowerCase}")
-        embed.setDescription("This is a **[Galthen's Satchel](https://www.tibiawiki.com.br/wiki/Galthen's_Satchel)** cooldown tracker.\nMark the <:satchel:1030348072577945651> as **Collected** and I will message you when the 30 day cooldown expires.")
+        embed.setDescription(s"This is a **[Galthen's Satchel](https://www.tibiawiki.com.br/wiki/Galthen's_Satchel)** cooldown tracker.\nMark the ${Config.satchelEmoji} as **Collected** and I will message you when the 30 day cooldown expires.")
         embed.setThumbnail("https://www.tibiawiki.com.br/wiki/Special:Redirect/file/Galthen's_Satchel.gif")
         event.getHook.sendMessageEmbeds(embed.build()).addComponents(ActionRow.of(
           Button.success("galthenSet", "Collected"),

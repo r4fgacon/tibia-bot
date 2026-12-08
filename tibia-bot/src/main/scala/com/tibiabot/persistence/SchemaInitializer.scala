@@ -185,19 +185,21 @@ final class SchemaInitializer(connectionProvider: ConnectionProvider) extends St
            |bot_id VARCHAR(255) NOT NULL DEFAULT ''
            |);""".stripMargin
 
-      // Which incoming world transfers have already been announced. World-scoped
-      // like deaths and levels, and for the same reason: the answer to "have we
-      // seen this arrival before?" is a fact about the world, not about any one
-      // discord. Keyed per-guild it used to mean a discord adding a world it had
-      // never tracked found an empty table and announced every former-world flag
-      // Tibia still had set — up to six months of them.
+      // Which world transfers have already been announced (arrivals and
+      // departures). World-scoped like deaths and levels, and for the same
+      // reason: the answer to "have we seen this move before?" is a fact about
+      // the world, not about any one discord. Keyed per-guild it used to mean a
+      // discord adding a world it had never tracked found an empty table and
+      // announced every former-world flag Tibia still had set — up to six months
+      // of them. `direction` keeps an arrival and a later departure as two rows.
       val createWorldTransfersTable =
         s"""CREATE TABLE IF NOT EXISTS world_transfers (
            |world VARCHAR(255) NOT NULL,
            |name VARCHAR(255) NOT NULL,
            |former_worlds VARCHAR(255) NOT NULL,
            |detected TIMESTAMP NOT NULL,
-           |PRIMARY KEY (world, name)
+           |direction VARCHAR(8) NOT NULL DEFAULT 'in',
+           |PRIMARY KEY (world, name, direction)
            |);""".stripMargin
 
       newStatement.executeUpdate(createDeathsTable)
@@ -214,6 +216,7 @@ final class SchemaInitializer(connectionProvider: ConnectionProvider) extends St
 
       newStatement.executeUpdate(createWorldTransfersTable)
       //logger.info("Table 'world_transfers' created successfully")
+      migrateWorldTransfersDirection(newStatement)
 
       // The two DM subscriptions behind the notification-channel autoroles.
       // Guild-scoped rows in the shared cache database (see NotifyRepository for
@@ -435,6 +438,33 @@ final class SchemaInitializer(connectionProvider: ConnectionProvider) extends St
       newStatement.executeUpdate(createCharacterSheetSeenIndex)
 
       newStatement.close()
+    }
+  }
+
+  /** Existing installs created `world_transfers` with PRIMARY KEY (world, name)
+   *  and no direction column. Add the column and widen the key so arrivals and
+   *  departures can coexist. Idempotent: a fresh table already has both. */
+  private def migrateWorldTransfersDirection(statement: java.sql.Statement): Unit = {
+    try {
+      statement.executeUpdate(
+        "ALTER TABLE world_transfers ADD COLUMN IF NOT EXISTS direction VARCHAR(8) NOT NULL DEFAULT 'in'")
+      val pk = statement.executeQuery(
+        """SELECT a.attname
+          |FROM pg_index i
+          |JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY(i.indkey)
+          |WHERE i.indrelid = 'world_transfers'::regclass AND i.indisprimary
+          |ORDER BY a.attnum""".stripMargin)
+      val cols = Iterator.continually(pk).takeWhile(_.next()).map(_.getString(1)).toList
+      pk.close()
+      if (cols != List("world", "name", "direction")) {
+        statement.executeUpdate("ALTER TABLE world_transfers DROP CONSTRAINT IF EXISTS world_transfers_pkey")
+        statement.executeUpdate(
+          "ALTER TABLE world_transfers ADD PRIMARY KEY (world, name, direction)")
+        logger.info("Migrated world_transfers primary key to (world, name, direction)")
+      }
+    } catch {
+      case e: Throwable =>
+        logger.warn(s"Could not migrate world_transfers direction column: ${e.getMessage}")
     }
   }
 

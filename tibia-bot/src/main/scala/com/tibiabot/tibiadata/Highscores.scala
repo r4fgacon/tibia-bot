@@ -114,7 +114,7 @@ final case class HighscoreList(category: HighscoreCategory, vocation: HighscoreV
   def path(world: String, page: Int): String = {
     require(page >= 1 && page <= Highscores.MaxPages, s"page out of range: $page")
     val encodedWorld = URLEncoder.encode(world, "UTF-8").replaceAll("\\+", "%20")
-    s"/v4/highscores/$encodedWorld/${category.slug}/${vocation.slug}/$page"
+    s"/v5/highscores/$encodedWorld/${category.slug}/${vocation.slug}/$page"
   }
 
   override def toString: String = s"${category.slug}/${vocation.slug}"

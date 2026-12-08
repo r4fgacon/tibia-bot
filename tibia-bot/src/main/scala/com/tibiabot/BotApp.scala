@@ -194,6 +194,17 @@ object BotApp extends App with StrictLogging {
   val jda = app.Bootstrap.buildReadyJda(Config.token, new BotListener())
   logger.info("JDA ready")
 
+  // Register (or reuse) application-owned emojis for icons we ship in the jar.
+  // Dedicated installs cannot see the public bot's emoji-server snowflakes in
+  // discord.conf; these live on the application itself and spend no guild slots.
+  {
+    val registered = new discord.ApplicationEmojiSync(jda).sync()
+    if (registered.nonEmpty) {
+      Config.installApplicationEmojis(registered)
+      logger.info(s"Application emojis ready: ${registered.keys.toList.sorted.mkString(", ")}")
+    }
+  }
+
   // single read-side seam over JDA (guild/user lookups, identity, presence)
   val discordGateway: discord.DiscordGateway = new discord.JdaDiscordGateway(jda)
 
@@ -807,13 +818,20 @@ object BotApp extends App with StrictLogging {
   def modifyWorldTransfersData(f: Map[String, List[WorldTransfer]] => Map[String, List[WorldTransfer]]): Unit =
     streamState.modifyWorldTransfersData(f)
 
-  /** Record an incoming world transfer as seen on `world`, in cache and db. */
-  def recordWorldTransfer(world: String, name: String, formerWorlds: List[String], detectedAt: ZonedDateTime): Unit = {
-    val transfer = WorldTransfer(name.toLowerCase, formerWorlds, detectedAt)
+  /** Record a world transfer as seen on `world`, in cache and db. */
+  def recordWorldTransfer(
+    world: String,
+    name: String,
+    formerWorlds: List[String],
+    detectedAt: ZonedDateTime,
+    direction: domain.TransferDirection = domain.TransferDirection.In
+  ): Unit = {
+    val transfer = WorldTransfer(name.toLowerCase, formerWorlds, detectedAt, direction)
     streamState.modifyWorldTransfersData { m =>
-      m + (world -> (transfer :: m.getOrElse(world, List()).filterNot(_.name.equalsIgnoreCase(name))))
+      m + (world -> (transfer :: m.getOrElse(world, List()).filterNot(t =>
+        t.name.equalsIgnoreCase(name) && t.direction == direction)))
     }
-    worldTransferRepository.record(world, name, formerWorlds, detectedAt)
+    worldTransferRepository.record(world, name, formerWorlds, detectedAt, direction)
   }
 
   /** Load `world`'s announced transfers into streamState, minus anything old
@@ -841,20 +859,25 @@ object BotApp extends App with StrictLogging {
    *  records and those streams poll concurrently. */
   def rekeyWorldTransfer(world: String, charName: String, formerNames: List[String]): Unit = {
     var stale: List[String] = Nil
-    var moved: Option[WorldTransfer] = None
+    var moved: List[WorldTransfer] = Nil
     streamState.modifyWorldTransfersData { m =>
       val live = m.getOrElse(world, List())
       stale = presentation.WorldTransfers.staleKeys(live, charName, formerNames)
       val updated = presentation.WorldTransfers.applyRename(live, charName, formerNames)
-      moved = updated.find(_.name.equalsIgnoreCase(charName))
+      moved = updated.filter(_.name.equalsIgnoreCase(charName))
       m + (world -> updated)
     }
     // Written under the new key before the old ones are dropped: a crash between
     // the two leaves the transfer suppressed twice over, where the other order
     // would leave it suppressed by nothing and announce it again.
     if (stale.nonEmpty) {
-      moved.foreach(t => worldTransferRepository.record(world, charName, t.formerWorlds, t.detectedAt))
-      stale.foreach(name => worldTransferRepository.remove(world, name))
+      moved.foreach(t =>
+        worldTransferRepository.record(world, charName, t.formerWorlds, t.detectedAt, t.direction))
+      // Drop every direction of each stale key — applyRename may have moved both.
+      stale.foreach { name =>
+        worldTransferRepository.remove(world, name, domain.TransferDirection.In)
+        worldTransferRepository.remove(world, name, domain.TransferDirection.Out)
+      }
     }
   }
   def modifyHuntedPlayersData(f: Map[String, List[Players]] => Map[String, List[Players]]): Unit =
@@ -1610,15 +1633,18 @@ object BotApp extends App with StrictLogging {
           // never filed, since both read that snapshot. Normally they were, six
           // hours earlier — tibia.com publishes them overnight, not at server
           // save — so this is the tibia.com-was-down case rather than a race.
+          val pvp =
+            if (!Config.Statistics.pvpEnabled) Nil
+            else presentation.PvpEmbeds.build(
+              target.world, frags, enemyLosses, side, vocation,
+              Config.barEmoji,
+              presentation.Bars.Scale.forWorld(report.averageOnline, report.averageLevel),
+              Config.levelDownEmoji, jumpToDeath(target))
           val embeds =
             presentation.StatisticsEmbeds.build(
               report, Config.newsEmoji, side, presentation.SkillEmojis.icon,
               Config.levelUpEmoji, Config.levelDownEmoji) :::
-            presentation.PvpEmbeds.build(
-              target.world, frags, enemyLosses, side, vocation,
-              Config.barEmoji,
-              presentation.Bars.Scale.forWorld(report.averageOnline, report.averageLevel),
-              Config.levelDownEmoji, jumpToDeath(target)) :::
+            pvp :::
             creatureEmbeds(report)
           replaceStatisticsPost(channel, presentation.EmbedPages.messages(embeds))
         }
@@ -1951,28 +1977,8 @@ object BotApp extends App with StrictLogging {
                 }
               }
 
-              val dreamScarDaily = domain.time.DreamScarCycle.bossFor(dreamScar, lastWorld)
-
-              val rashidLocation = ServerSaveSchedule.rashidLocation(ServerSaveSchedule.gameDayOfWeek(ZonedDateTime.now(domain.time.Clock.Berlin)))
-              val rashidEmbed = new EmbedBuilder()
-              rashidEmbed.setDescription(s"Today Rashid can be found in:\n### ${Config.indentEmoji}${Config.goldEmoji} **[${rashidLocation}](https://tibia.fandom.com/wiki/Rashid)**")
-              rashidEmbed.setThumbnail("https://www.tibiawiki.com.br/wiki/Special:Redirect/file/Rashid.gif")
-              rashidEmbed.setColor(BrandColor)
-
-              val now = Instant.now()
-              val dromeShow = ServerSaveSchedule.shouldShowDrome(now, dromeTime)
-              val dromeEmbed = new EmbedBuilder()
-                .setDescription(s"The current Drome cycle will end:\n### ${Config.indentEmoji}${Config.dromeEmoji} ${TimeFormat.RELATIVE.format(dromeTime)}")
-                .setThumbnail("https://www.tibiawiki.com.br/wiki/Special:Redirect/file/Phant.gif")
-                .setColor(BrandColor)
-
-              val dreamScarEmbed = new EmbedBuilder()
-              dreamScarEmbed.setDescription(s"The Dream Courts boss for **$lastWorld** is:\n### ${Config.indentEmoji}${Config.dreamScarEmoji} **[${dreamScarDaily}](https://tibia.fandom.com/wiki/Dream_Scar/Boss_of_the_Day)**")
-              dreamScarEmbed.setThumbnail(creatureImageUrl(dreamScarDaily))
-              dreamScarEmbed.setColor(BrandColor)
-
-              val embedsList = if (dromeShow) List(rashidEmbed.build(), dreamScarEmbed.build(), dromeEmbed.build()) else List(rashidEmbed.build(), dreamScarEmbed.build())
-              val addRashidDreamScarEmbeds: List[MessageEmbed] = boostedEmbeds ++ embedsList
+              val addRashidDreamScarEmbeds: List[MessageEmbed] =
+                boostedEmbeds ++ serverSaveExtraEmbeds(lastWorld)
 
               posted += 1
               boostedChannel.sendMessageEmbeds(addRashidDreamScarEmbeds.asJava)
@@ -2439,9 +2445,10 @@ object BotApp extends App with StrictLogging {
   }
 
 
-  /** The Rashid / Dream Courts / (Drome, when active) server-save embeds for a
-   *  world, appended after the boosted embeds in the notifications message.
-   *  Reads the live dreamScar map and dromeTime. */
+  /** The Rashid / Dream Courts / world quests / (Drome, when active) server-save
+   *  embeds for a world, appended after the boosted embeds in the notifications
+   *  message. Reads the live dreamScar map, dromeTime, and TibiaData's
+   *  `world_quest_titles` for `world`. */
   private def serverSaveExtraEmbeds(world: String): List[MessageEmbed] = {
     val dreamScarDaily = domain.time.DreamScarCycle.bossFor(dreamScar, world)
     val rashidLocation = ServerSaveSchedule.rashidLocation(ServerSaveSchedule.gameDayOfWeek(ZonedDateTime.now(domain.time.Clock.Berlin)))
@@ -2455,14 +2462,37 @@ object BotApp extends App with StrictLogging {
       .setThumbnail(creatureImageUrl(dreamScarDaily))
       .setColor(BrandColor)
       .build()
+    val worldQuestEmbed = worldQuestTitles(world).map { titles =>
+      val lines = titles.map { title =>
+        val page = title.replace(' ', '_')
+        s"${Config.indentEmoji}${Config.dailyEmoji} **[$title](https://tibia.fandom.com/wiki/$page)**"
+      }
+      new EmbedBuilder()
+        .setDescription(s"Active world quests on **$world**:\n${lines.mkString("\n")}")
+        .setColor(BrandColor)
+        .build()
+    }
     val dromeShow = ServerSaveSchedule.shouldShowDrome(Instant.now(), dromeTime)
     val dromeEmbed = new EmbedBuilder()
       .setDescription(s"The current Drome cycle will end:\n### ${Config.indentEmoji}${Config.dromeEmoji} ${TimeFormat.RELATIVE.format(dromeTime)}")
       .setThumbnail("https://www.tibiawiki.com.br/wiki/Special:Redirect/file/Phant.gif")
       .setColor(BrandColor)
       .build()
-    if (dromeShow) List(rashidEmbed, dreamScarEmbed, dromeEmbed) else List(rashidEmbed, dreamScarEmbed)
+    val base = List(rashidEmbed, dreamScarEmbed) ++ worldQuestEmbed.toList
+    if (dromeShow) base :+ dromeEmbed else base
   }
+
+  /** Live `world_quest_titles` for `world`, or None when TibiaData is down / empty. */
+  private def worldQuestTitles(world: String): Option[List[String]] =
+    try {
+      Await.result(tibiaDataClient.getWorld(world), 8.seconds) match {
+        case Right(response) =>
+          response.world.world_quest_titles.map(_.map(_.trim).filter(_.nonEmpty)).filter(_.nonEmpty)
+        case Left(_) => None
+      }
+    } catch {
+      case _: Throwable => None
+    }
 
   def charUrl(char: String): String = presentation.Urls.charUrl(char)
 
@@ -2603,54 +2633,31 @@ object BotApp extends App with StrictLogging {
     }
   }
 
-  /** Read the Dream Courts table off the wiki and align it to the current game
-   *  day. None when the page gave us nothing usable, leaving it to the caller
-   *  to decide what to keep.
-   *
-   *  The alignment is the point. That page is served from Fandom's parser cache
-   *  and routinely lags a day behind the rollover — the page itself carries a
-   *  "click here to purge the cache" link for exactly this — so a read taken at
-   *  the wrong moment is a day stale. It does state the day it was rendered
-   *  for, and the rotation advances one step per day, so a stale render is both
-   *  detectable and correctable rather than something we have to discard.
-   *
-   *  The per-world table can lag on its own: it is a DPL query, and its cache
-   *  can still hold yesterday's rows after the opening sentence has already
-   *  rolled to today's most-worlds boss. Comparing weekdays misses that,
-   *  because the sentence and the game day already agree, and the notification
-   *  then posts yesterday's boss. The table is shifted until its majority
-   *  matches that sentence before the weekday correction runs. */
+  /** Compute today's Dream Courts bosses the way NabBot's `/dreamcourt` does:
+   *  live offsets from the wiki template, then `floor` on the DST-adjusted day
+   *  counter. Scraping Boss_of_the_Day disagrees after server save because that
+   *  page uses `ceil` and jumps a day ahead of NabBot for the rest of the save
+   *  day (Dia: wiki Izcandar, NabBot Alptramun). None when the offsets cannot
+   *  be read, leaving the caller to keep or locally advance what it already has. */
   def fetchDreamScarBosses(): Option[Map[String, String]] = {
-    val snapshot =
-      try wikiClient.dreamScarSnapshot()
+    val offsets =
+      try Some(wikiClient.dreamScarOffsets())
       catch {
         case ex: Throwable =>
-          logger.warn("Failed to fetch the Dream Courts bosses from the wiki", ex)
-          domain.DreamScarSnapshot(None, Nil)
+          logger.warn("Failed to fetch the Dream Courts offsets from the wiki", ex)
+          None
       }
-    if (snapshot.bosses.isEmpty) {
-      logger.warn("The Dream Courts wiki page returned no boss table")
-      None
-    } else {
-      val table = snapshot.bosses.collect { case domain.BossEntry(world, boss) if world != "Unknown" => world -> boss }.toMap
-      val (aligned, tableLag) = domain.time.DreamScarCycle.alignTableToMostWorlds(table, snapshot.mostWorlds)
-      if (tableLag != 0)
-        logger.warn(s"The Dream Courts boss table is $tableLag day(s) behind the page's most-worlds boss (${snapshot.mostWorlds.getOrElse("?")}) — advancing the table")
-      val headerBoss = snapshot.mostWorlds.orElse(snapshot.bosses.collectFirst { case domain.BossEntry("Unknown", boss) => boss })
-      val fetched = headerBoss.map(boss => aligned + ("Unknown" -> boss)).getOrElse(aligned)
-      val gameDay = ServerSaveSchedule.gameDayOfWeek(ZonedDateTime.now(domain.time.Clock.Berlin))
-      snapshot.renderedDay match {
-        case None =>
-          logger.warn("The Dream Courts wiki page didn't say which day it was rendered for — taking it at face value")
-          Some(fetched)
-        case Some(renderedDay) =>
-          val behind = domain.time.DreamScarCycle.daysBehind(renderedDay, gameDay)
-          if (behind == 0) Some(fetched)
-          else {
-            logger.warn(s"The Dream Courts wiki page was rendered for $renderedDay but the game day is $gameDay — advancing it by $behind day(s)")
-            Some(domain.time.DreamScarCycle.shiftAllBossesUp(fetched, behind))
-          }
-      }
+    offsets.map { off =>
+      val now = ZonedDateTime.now(domain.time.Clock.Berlin)
+      // Firmly inside the current save day — on the exact SS second floor and
+      // ceil agree, and a moment later ceil alone jumps; NabBot stays on floor.
+      val at = ServerSaveSchedule.lastServerSave(now).plusSeconds(1).toInstant
+      domain.time.DreamScarFormula.bossesFor(
+        worldOffsets = off.worldOffsets,
+        defaultOffset = off.defaultOffset,
+        at = at,
+        dstHours = domain.time.DreamScarFormula.dstHours(now)
+      )
     }
   }
 

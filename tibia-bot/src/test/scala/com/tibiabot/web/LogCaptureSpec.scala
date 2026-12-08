@@ -152,9 +152,9 @@ class LogCaptureSpec extends AnyFunSuite with Matchers {
   test("TibiaDataClient retry warnings for different characters collapse as the same shape") {
     val log = new LogCapture()
     log.record("WARN", "com.tibiabot.tibiadata.TibiaDataClient",
-      "Got 503 Service Unavailable from 'https://api.tibiadata.com/v4/character/Tpan%20Alius' (attempt 2/3), retrying in 500ms")
+      "Got 503 Service Unavailable from 'https://api.tibiadata.com/v5/character/Tpan%20Alius' (attempt 2/3), retrying in 500ms")
     log.record("WARN", "com.tibiabot.tibiadata.TibiaDataClient",
-      "Got 503 Service Unavailable from 'https://api.tibiadata.com/v4/character/Vuniro%20Invacion' (attempt 2/3), retrying in 500ms")
+      "Got 503 Service Unavailable from 'https://api.tibiadata.com/v5/character/Vuniro%20Invacion' (attempt 2/3), retrying in 500ms")
 
     val recent = log.recentWarnings()
     recent should have size 1
@@ -166,9 +166,9 @@ class LogCaptureSpec extends AnyFunSuite with Matchers {
   test("a quoted value containing its own apostrophe still collapses as the same shape") {
     val log = new LogCapture()
     log.record("WARN", "com.tibiabot.tibiadata.TibiaDataClient",
-      "Got 503 Service Unavailable from 'https://api.tibiadata.com/v4/character/Sir'Locke' (attempt 1/3), retrying in 250ms")
+      "Got 503 Service Unavailable from 'https://api.tibiadata.com/v5/character/Sir'Locke' (attempt 1/3), retrying in 250ms")
     log.record("WARN", "com.tibiabot.tibiadata.TibiaDataClient",
-      "Got 503 Service Unavailable from 'https://api.tibiadata.com/v4/character/O'Brien' (attempt 1/3), retrying in 250ms")
+      "Got 503 Service Unavailable from 'https://api.tibiadata.com/v5/character/O'Brien' (attempt 1/3), retrying in 250ms")
 
     val recent = log.recentWarnings()
     recent should have size 1

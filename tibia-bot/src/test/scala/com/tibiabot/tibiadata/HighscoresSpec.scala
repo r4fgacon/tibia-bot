@@ -71,14 +71,14 @@ class HighscoresSpec extends AnyFunSuite with Matchers with JsonSupport {
     val list = HighscoreList(HighscoreCategory.MagicLevel, HighscoreVocation.Knights)
     // Not `?page=20` — the query parameter is accepted and silently ignored,
     // returning page 1 every time.
-    list.path("Antica", 20) shouldBe "/v4/highscores/Antica/magiclevel/knights/20"
+    list.path("Antica", 20) shouldBe "/v5/highscores/Antica/magiclevel/knights/20"
     an[IllegalArgumentException] should be thrownBy list.path("Antica", 0)
     an[IllegalArgumentException] should be thrownBy list.path("Antica", Highscores.MaxPages + 1)
   }
 
   test("world names are encoded with %20 rather than +") {
     val list = HighscoreList(HighscoreCategory.Experience, HighscoreVocation.All)
-    list.path("New World", 1) shouldBe "/v4/highscores/New%20World/experience/all/1"
+    list.path("New World", 1) shouldBe "/v5/highscores/New%20World/experience/all/1"
   }
 
   test("only a vocation filter sends a list to our own instance") {

@@ -9,7 +9,7 @@ final case class ApiCallStats(total: Long, perSecond: Double, perHour: Long)
 /** A source's throughput plus its breakdowns.
  *
  *  `dimensions` is keyed by dimension name then value — e.g.
- *  `"endpoint" -> ("/v4/character" -> stats)`. Values within one dimension sum to
+ *  `"endpoint" -> ("/v5/character" -> stats)`. Values within one dimension sum to
  *  the overall total; values across dimensions do not, since a source can carry
  *  several independent ones.
  *
@@ -133,7 +133,7 @@ private[tracking] object RollingCounter {
  *  the dashboard's throughput panel.
  *
  *  Each call is recorded once against the overall counter and once under each
- *  tag supplied, so one `record("endpoint" -> "/v4/world", "status" -> "200")`
+ *  tag supplied, so one `record("endpoint" -> "/v5/world", "status" -> "200")`
  *  populates both breakdowns without double-counting the total. A dimension
  *  named on every call therefore sums to the overall total, which is what lets
  *  the dashboard show a share per row; one named on only some calls sums to

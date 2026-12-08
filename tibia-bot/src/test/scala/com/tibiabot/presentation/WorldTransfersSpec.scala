@@ -25,6 +25,36 @@ class WorldTransfersSpec extends AnyFunSuite with Matchers {
     WorldTransfers.sources("Bona", "Antica", List("Nefera")) shouldBe Nil
   }
 
+  test("destination: a character who left this world for another is a departure") {
+    WorldTransfers.destination("Bona", "Antica", List("Antica")) shouldBe Some("Bona")
+  }
+
+  test("destination: still on this world is not a departure") {
+    WorldTransfers.destination("Antica", "Antica", List("Nefera")) shouldBe None
+  }
+
+  test("destination: left, but former worlds do not list this world") {
+    WorldTransfers.destination("Bona", "Antica", List("Nefera")) shouldBe None
+  }
+
+  test("unreportedOutgoing announces a departure this world has not posted") {
+    WorldTransfers.unreportedOutgoing("Bona", "Antica", List("Antica"), None) shouldBe Some("Bona")
+  }
+
+  test("unreportedOutgoing stays quiet for a departure already posted") {
+    WorldTransfers.unreportedOutgoing("Bona", "Antica", List("Antica"), Some(List("Bona"))) shouldBe None
+  }
+
+  test("postedFor keeps arrivals and departures from suppressing each other") {
+    val records = List(
+      record("Chris", List("Nefera")),
+      WorldTransfer("chris", List("Bona"), t, com.tibiabot.domain.TransferDirection.Out)
+    )
+    WorldTransfers.postedFor(records, "Chris", Nil).map(_.formerWorlds) shouldBe Some(List("Nefera"))
+    WorldTransfers.postedFor(records, "Chris", Nil, com.tibiabot.domain.TransferDirection.Out)
+      .map(_.formerWorlds) shouldBe Some(List("Bona"))
+  }
+
   test("sources drops blanks, whitespace and this world itself") {
     WorldTransfers.sources("Antica", "Antica", List("", "  ", " Nefera ", "antica")) shouldBe List("Nefera")
   }

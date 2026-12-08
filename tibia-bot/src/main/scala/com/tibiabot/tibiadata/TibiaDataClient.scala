@@ -37,12 +37,12 @@ class TibiaDataClient(
   implicit private val executionContext: ExecutionContextExecutor = system.dispatcher
 
   private val publicApi = s"https://${TibiaDataClient.PublicHost}"
-  private val characterUrl = s"$publicApi/v4/character/"
+  private val characterUrl = s"$publicApi/v5/character/"
   /** Staging edge used when the public character endpoint is down — see
    *  [[fetchCharacterOnDemand]]. Not used by the poll: that traffic would
    *  swamp staging the moment production character started 502ing. */
-  private val characterDevUrl = s"https://${TibiaDataClient.DevHost}/v4/character/"
-  private val guildUrl = s"$publicApi/v4/guild/"
+  private val characterDevUrl = s"https://${TibiaDataClient.DevHost}/v5/character/"
+  private val guildUrl = s"$publicApi/v5/guild/"
 
   private val retryPolicy = new RetryPolicy()
   private val maxRetries = 2
@@ -89,8 +89,8 @@ class TibiaDataClient(
       response.header[DateHeader].map(_.date.clicks / 1000L),
       OriginTimestamp.of(information))
 
-  /** The first two path segments, so `/v4/character/Bubble` collapses onto
-   *  `/v4/character` instead of becoming one counter per character. */
+  /** The first two path segments, so `/v5/character/Bubble` collapses onto
+   *  `/v5/character` instead of becoming one counter per character. */
   private def endpointOf(request: HttpRequest): String = {
     val segments = request.uri.path.toString.split('/').filter(_.nonEmpty).take(2)
     if (segments.isEmpty) "/" else segments.mkString("/", "/", "")
@@ -98,7 +98,7 @@ class TibiaDataClient(
 
   /** The counter this request belongs to, by the host it is going to.
    *
-   *  Host rather than endpoint, because `/v4/highscores` is the one path served
+   *  Host rather than endpoint, because `/v5/highscores` is the one path served
    *  by both instances — the vocation-filtered lists go to ours and the rest to
    *  the public API, and [[endpointOf]] collapses them onto the same label. */
   private def metricsFor(request: HttpRequest): com.tibiabot.tracking.ApiCallMetrics =
@@ -186,7 +186,7 @@ class TibiaDataClient(
   def getWorld(world: String): Future[Either[String, WorldResponse]] = {
     val encodedName = URLEncoder.encode(world, "UTF-8").replaceAll("\\+", "%20")
     fetch[WorldResponse](
-      s"$publicApi/v4/world/$encodedName",
+      s"$publicApi/v5/world/$encodedName",
       resp => s"Failed to get world: '${encodedName.replaceAll("%20", " ")}' with status: '${resp.status}'",
       s"Failed to parse world: '${encodedName.replaceAll("%20", " ")}'")
   }
@@ -200,26 +200,26 @@ class TibiaDataClient(
   def getKillStatistics(world: String): Future[Either[String, KillStatisticsResponse]] = {
     val encodedName = URLEncoder.encode(world, "UTF-8").replaceAll("\\+", "%20")
     fetch[KillStatisticsResponse](
-      s"$publicApi/v4/killstatistics/$encodedName",
+      s"$publicApi/v5/killstatistics/$encodedName",
       resp => s"Failed to get kill statistics: '${encodedName.replaceAll("%20", " ")}' with status: '${resp.status}'",
       s"Failed to parse kill statistics: '${encodedName.replaceAll("%20", " ")}'")
   }
 
   def getWorlds(): Future[Either[String, WorldsResponse]] =
     fetch[WorldsResponse](
-      s"$publicApi/v4/worlds",
+      s"$publicApi/v5/worlds",
       resp => s"Failed to get worlds with status: '${resp.status}'",
       s"Failed to parse worlds response")
 
   def getBoostedBoss(): Future[Either[String, BoostedResponse]] =
     fetch[BoostedResponse](
-      s"${Config.tibiadataApi}/v4/boostablebosses",
+      s"${Config.tibiadataApi}/v5/boostablebosses",
       resp => s"Failed to get boosted boss with status: '${resp.status}'",
       s"Failed to parse boosted boss")
 
   def getBoostedCreature(): Future[Either[String, CreatureResponse]] =
     fetch[CreatureResponse](
-      s"${Config.tibiadataApi}/v4/creatures",
+      s"${Config.tibiadataApi}/v5/creatures",
       resp => s"Failed to get boosted creature with status: '${resp.status}'",
       s"Failed to parse boosted creature")
 
@@ -288,7 +288,7 @@ class TibiaDataClient(
    *
    *  Falls back to [[TibiaDataClient.DevHost]] when the public character edge
    *  fails after those retries: the status page only pings the Kong root, so a
-   *  `/v4/character` 502 can sit behind a green light and leave every add stuck
+   *  `/v5/character` 502 can sit behind a green light and leave every add stuck
    *  on "Couldn't check". Staging answers the same sheets; the poll stays on
    *  public only, so a production outage cannot redirect a world's worth of
    *  traffic onto it.
@@ -393,7 +393,7 @@ object TibiaDataClient {
   val PublicHost = "api.tibiadata.com"
 
   /** TibiaData's staging edge. Used only as a character-lookup fallback when
-   *  [[PublicHost]]'s `/v4/character` is failing — see
+   *  [[PublicHost]]'s `/v5/character` is failing — see
    *  [[TibiaDataClient.fetchCharacterOnDemand]]. */
   val DevHost = "dev.tibiadata.com"
 

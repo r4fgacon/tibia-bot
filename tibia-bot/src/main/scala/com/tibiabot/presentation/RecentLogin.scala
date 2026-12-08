@@ -13,10 +13,18 @@ object RecentLogin {
 
   /** If `dateString` (an ISO-8601 instant from the API) is within 24h of `now`,
    *  render the Discord "daily" emoji plus a relative timestamp; otherwise "".
-   *  Empty or unparseable input yields "" rather than throwing. */
-  def stamp(dateString: String, now: Instant): String =
+   *  Empty or unparseable input yields "" rather than throwing.
+   *
+   *  `dailyEmoji` is passed in rather than read from Config, which cannot
+   *  initialise without a populated environment — same pattern as
+   *  [[LootSplitEmbeds]]. */
+  def stamp(
+    dateString: String,
+    now: Instant,
+    dailyEmoji: String = "<:daily:1133349016814485584>"
+  ): String =
     Try(Instant.from(DateTimeFormatter.ISO_INSTANT.parse(dateString))).toOption
       .filter(instant => Math.abs(instant.until(now, ChronoUnit.HOURS)) <= 24)
-      .map(instant => s"<:daily:1133349016814485584><t:${instant.getEpochSecond.toString}:R>")
+      .map(instant => s"$dailyEmoji<t:${instant.getEpochSecond.toString}:R>")
       .getOrElse("")
 }

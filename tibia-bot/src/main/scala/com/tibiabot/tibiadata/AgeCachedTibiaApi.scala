@@ -22,7 +22,7 @@ final case class AgeCacheSettings(
 
 /** Skips character fetches that provably cannot return anything new.
  *
- *  `api.tibiadata.com` serves `/v4/character` from a Kong cache with a 300s TTL
+ *  `api.tibiadata.com` serves `/v5/character` from a Kong cache with a 300s TTL
  *  and the bot polls every 60s, so four fetches in five return the same entry byte
  *  for byte. Every v4 response carries `information.timestamp` — when the origin
  *  generated the data, pinned for the life of a cached copy while the Date header

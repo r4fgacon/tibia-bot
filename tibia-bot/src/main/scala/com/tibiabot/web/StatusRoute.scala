@@ -176,7 +176,7 @@ final class StatusRoute(
     "apiThroughput" -> JsObject(
       "discord" -> apiThroughputJson(tracking.ApiMetrics.discord),
       "tibiadata" -> apiThroughputJson(tracking.ApiMetrics.tibiaData),
-      // The instance we run ourselves, split out because `/v4/highscores` is
+      // The instance we run ourselves, split out because `/v5/highscores` is
       // served by both and the endpoint breakdown collapses them onto one row.
       // What it costs us is not what the public API costs us — this is the
       // traffic that lands on our own IP and our own CPU — and only a counter

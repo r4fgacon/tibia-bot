@@ -18,14 +18,14 @@ class ApiCallMetricsSpec extends AnyWordSpec with Matchers {
     "count a call once overall and once per supplied dimension" in {
       val clock = new TestClock
       val metrics = new ApiCallMetrics(clock.now)
-      metrics.record("endpoint" -> "/v4/character", "status" -> "200")
-      metrics.record("endpoint" -> "/v4/character", "status" -> "404")
-      metrics.record("endpoint" -> "/v4/world", "status" -> "200")
+      metrics.record("endpoint" -> "/v5/character", "status" -> "200")
+      metrics.record("endpoint" -> "/v5/character", "status" -> "404")
+      metrics.record("endpoint" -> "/v5/world", "status" -> "200")
 
       val snap = metrics.snapshot()
       snap.total shouldBe 3
-      snap.dimensions("endpoint")("/v4/character").total shouldBe 2
-      snap.dimensions("endpoint")("/v4/world").total shouldBe 1
+      snap.dimensions("endpoint")("/v5/character").total shouldBe 2
+      snap.dimensions("endpoint")("/v5/world").total shouldBe 1
       snap.dimensions("status")("200").total shouldBe 2
       snap.dimensions("status")("404").total shouldBe 1
     }
@@ -72,9 +72,9 @@ class ApiCallMetricsSpec extends AnyWordSpec with Matchers {
       // total on the panel — the figure the whole throughput view rests on.
       val clock = new TestClock
       val metrics = new ApiCallMetrics(clock.now)
-      metrics.record("endpoint" -> "/v4/character", "status" -> "200")
+      metrics.record("endpoint" -> "/v5/character", "status" -> "200")
       metrics.recordDimension("cacheAge", "240-299s")
-      metrics.record("endpoint" -> "/v4/character", "status" -> "503")
+      metrics.record("endpoint" -> "/v5/character", "status" -> "503")
 
       val snap = metrics.snapshot()
       snap.total shouldBe 2
@@ -189,7 +189,7 @@ class ApiCallMetricsSpec extends AnyWordSpec with Matchers {
     "fold dimension values past the cap into a single overflow bucket" in {
       val clock = new TestClock
       val metrics = new ApiCallMetrics(clock.now)
-      (1 to ApiCallMetrics.MaxValuesPerDimension + 25).foreach(i => metrics.record("endpoint" -> s"/v4/$i"))
+      (1 to ApiCallMetrics.MaxValuesPerDimension + 25).foreach(i => metrics.record("endpoint" -> s"/v5/$i"))
 
       val endpoints = metrics.snapshot().dimensions("endpoint")
       endpoints.size shouldBe ApiCallMetrics.MaxValuesPerDimension + 1
@@ -201,13 +201,13 @@ class ApiCallMetricsSpec extends AnyWordSpec with Matchers {
     "keep counting a known value after the cap is reached" in {
       val clock = new TestClock
       val metrics = new ApiCallMetrics(clock.now)
-      metrics.record("endpoint" -> "/v4/character")
-      (1 to ApiCallMetrics.MaxValuesPerDimension + 10).foreach(i => metrics.record("endpoint" -> s"/v4/$i"))
-      metrics.record("endpoint" -> "/v4/character")
+      metrics.record("endpoint" -> "/v5/character")
+      (1 to ApiCallMetrics.MaxValuesPerDimension + 10).foreach(i => metrics.record("endpoint" -> s"/v5/$i"))
+      metrics.record("endpoint" -> "/v5/character")
 
       // An established value keeps its own counter — the cap only ever affects
       // values first seen after it is hit.
-      metrics.snapshot().dimensions("endpoint")("/v4/character").total shouldBe 2
+      metrics.snapshot().dimensions("endpoint")("/v5/character").total shouldBe 2
     }
 
     "start empty" in {

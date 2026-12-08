@@ -1,7 +1,7 @@
 package com.tibiabot.presentation
 
 import com.tibiabot.Config
-import com.tibiabot.domain.{Killers, WorldTransfer}
+import com.tibiabot.domain.{Killers, TransferDirection, WorldTransfer}
 
 /** Deciding when a tracked character's former-world entry is an incoming transfer
  *  worth announcing.
@@ -25,6 +25,15 @@ object WorldTransfers {
     if (!charWorld.equalsIgnoreCase(streamWorld)) Nil
     else formerWorlds.map(_.trim).filter(w => w.nonEmpty && !w.equalsIgnoreCase(streamWorld)).distinct
 
+  /** The world a character who just left `streamWorld` is now on, when the sheet
+   *  still lists this world among their former worlds. */
+  def destination(charWorld: String, streamWorld: String, formerWorlds: List[String]): Option[String] = {
+    val dest = Option(charWorld).map(_.trim).filter(_.nonEmpty)
+    val leftHere = formerWorlds.exists(w => w != null && w.trim.equalsIgnoreCase(streamWorld))
+    if (dest.exists(_.equalsIgnoreCase(streamWorld)) || !leftHere) None
+    else dest
+  }
+
   /** The worlds to announce, or None when this is not an arrival or is one
    *  already posted for this world.
    *
@@ -44,7 +53,20 @@ object WorldTransfers {
     else Some(arrivedFrom)
   }
 
-  /** The record this character's arrival was announced under, matched on their
+  /** The destination to announce for a departure, or None when this is not a
+   *  departure or is one already posted for this world. */
+  def unreportedOutgoing(
+    charWorld: String,
+    streamWorld: String,
+    formerWorlds: List[String],
+    alreadyPosted: Option[List[String]]
+  ): Option[String] = {
+    val dest = destination(charWorld, streamWorld, formerWorlds)
+    val posted = alreadyPosted.map(_.map(_.toLowerCase).toSet)
+    dest.filter(d => !posted.contains(Set(d.toLowerCase)))
+  }
+
+  /** The record this character's transfer was announced under, matched on their
    *  current name or any former one. A rename does not undo an announcement, but
    *  the record is keyed by whatever they were called when it was written — so
    *  looking only under the live name reads a renamed character as a stranger and
@@ -52,12 +74,19 @@ object WorldTransfers {
    *  poll, so this holds across a restart with nothing extra stored.
    *
    *  A record under the live name wins over one under a former name, and among
-   *  former names the most recently detected wins. */
-  def postedFor(records: List[WorldTransfer], charName: String, formerNames: List[String]): Option[WorldTransfer] = {
-    val stale = staleKeys(records, charName, formerNames).map(_.toLowerCase).toSet
-    records
+   *  former names the most recently detected wins. `direction` keeps arrivals and
+   *  departures from suppressing each other. */
+  def postedFor(
+    records: List[WorldTransfer],
+    charName: String,
+    formerNames: List[String],
+    direction: TransferDirection = TransferDirection.In
+  ): Option[WorldTransfer] = {
+    val scoped = records.filter(_.direction == direction)
+    val stale = staleKeys(scoped, charName, formerNames).map(_.toLowerCase).toSet
+    scoped
       .find(_.name.equalsIgnoreCase(charName))
-      .orElse(mostRecent(records.filter(r => stale.contains(r.name.trim.toLowerCase))))
+      .orElse(mostRecent(scoped.filter(r => stale.contains(r.name.trim.toLowerCase))))
   }
 
   /** The keys this character's arrival is filed under that are no longer their
@@ -74,22 +103,29 @@ object WorldTransfers {
   }
 
   /** The list with every record filed under a former name of `charName` collapsed
-   *  onto `charName`.
+   *  onto `charName`, for both directions independently.
    *
    *  The worlds and the detection time are carried across untouched: it is the
    *  same arrival either way, and re-stamping it would push the retention prune
    *  out past the point where the former-world field it exists to suppress has
    *  cleared on its own. */
   def applyRename(records: List[WorldTransfer], charName: String, formerNames: List[String]): List[WorldTransfer] = {
-    val stale = staleKeys(records, charName, formerNames).map(_.toLowerCase).toSet
-    if (stale.isEmpty) records
+    val directions = records.map(_.direction).distinct
+    if (directions.isEmpty) records
     else {
-      val isStale = (r: WorldTransfer) => stale.contains(r.name.trim.toLowerCase)
-      val winner = records
-        .find(_.name.equalsIgnoreCase(charName))
-        .orElse(mostRecent(records.filter(isStale)))
-        .map(_.copy(name = charName.toLowerCase))
-      winner.toList ::: records.filterNot(r => isStale(r) || r.name.equalsIgnoreCase(charName))
+      directions.flatMap { direction =>
+        val scoped = records.filter(_.direction == direction)
+        val stale = staleKeys(scoped, charName, formerNames).map(_.toLowerCase).toSet
+        if (stale.isEmpty) scoped
+        else {
+          val isStale = (r: WorldTransfer) => stale.contains(r.name.trim.toLowerCase)
+          val winner = scoped
+            .find(_.name.equalsIgnoreCase(charName))
+            .orElse(mostRecent(scoped.filter(isStale)))
+            .map(_.copy(name = charName.toLowerCase))
+          winner.toList ::: scoped.filterNot(r => isStale(r) || r.name.equalsIgnoreCase(charName))
+        }
+      }
     }
   }
 

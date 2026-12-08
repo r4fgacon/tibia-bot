@@ -20,7 +20,7 @@ class CacheConfigSpec extends AnyFunSuite with Matchers {
 
   test("every centralised cache TTL key is present with its expected default") {
     cache.getDuration("boosted-ttl").toScala.toMinutes shouldBe 1
-    // Ours, not the endpoint's — Kong holds /v4/worlds for only ~60s and a
+    // Ours, not the endpoint's — Kong holds /v5/worlds for only ~60s and a
     // self-hosted TibiaData instance not at all. See WorldManager.
     cache.getDuration("world-list-ttl").toScala.toHours shouldBe 1
     cache.getDuration("online-duration-ttl").toScala.toMinutes shouldBe 20
@@ -29,7 +29,7 @@ class CacheConfigSpec extends AnyFunSuite with Matchers {
 
   test("the character age cache is configured with the measured upstream TTL and its guard rails") {
     characterCache.getBoolean("enabled") shouldBe true
-    // 300s is the Kong TTL measured on /v4/character — the one value here that
+    // 300s is the Kong TTL measured on /v5/character — the one value here that
     // describes the upstream rather than our own policy.
     characterCache.getDuration("ttl").toScala.toSeconds shouldBe 300
     characterCache.getDuration("max-stale").toScala.toMinutes shouldBe 15

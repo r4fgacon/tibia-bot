@@ -152,6 +152,8 @@ object Config {
     private val statistics = discord.getConfig("statistics")
 
     val enabled: Boolean = statistics.getBoolean("enabled")
+    /** When false, the daily post omits the PVP embed even on a bloody day. */
+    val pvpEnabled: Boolean = statistics.getBoolean("pvp-enabled")
     val tickInterval: FiniteDuration = statistics.getDuration("tick-interval").toScala
     val fragRetention: FiniteDuration = statistics.getDuration("frag-retention").toScala
 
@@ -212,77 +214,94 @@ object Config {
   val worldTransferRed: String = discord.getString("world-transfer-thumbnail-red")
   val worldTransferGreen: String = discord.getString("world-transfer-thumbnail-green")
 
-  // Emojis
- val nemesisEmoji: String = discord.getString("nemesis-emoji")
- val archfoeEmoji: String = discord.getString("archfoe-emoji")
- val baneEmoji: String = discord.getString("bane-emoji")
- val summonEmoji: String = discord.getString("summon-emoji")
- val allyGuild: String = discord.getString("allyguild-emoji")
- val otherGuild: String = discord.getString("otherguild-emoji")
- val enemyGuild: String = discord.getString("enemyguild-emoji")
- val ally: String = discord.getString("ally-emoji")
- val enemy: String = discord.getString("enemy-emoji")
- val mkEmoji: String = discord.getString("mk-emoji")
- val cubeEmoji: String = discord.getString("cube-emoji")
- val svarGreenEmoji: String = discord.getString("svar-green-emoji")
- val svarScrapperEmoji: String = discord.getString("svar-scrapper-emoji")
- val svarWarlordEmoji: String = discord.getString("svar-warlord-emoji")
- val zelosEmoji: String = discord.getString("zelos-emoji")
- val libEmoji: String = discord.getString("library-emoji")
- val hodEmoji: String = discord.getString("hod-emoji")
- val feruEmoji: String = discord.getString("feru-emoji")
- val inqEmoji: String = discord.getString("inq-emoji")
- val kilmareshEmoji: String = discord.getString("kilmaresh-emoji")
- val exivaEmoji: String = discord.getString("exiva-emoji")
- val indentEmoji: String = discord.getString("indent-emoji")
- val dailyEmoji: String = discord.getString("daily-emoji")
- val levelUpEmoji: String = discord.getString("levelup-emoji")
- /** The falling counterpart to [[levelUpEmoji]] — experience lost rather than
-  *  gained. The statistics post uses the pair in place of a + and a - sign. */
- val newsEmoji: String = discord.getString("news-emoji")
- val levelDownEmoji: String = discord.getString("lvldown-emoji")
+  // Emojis.
+  //
+  // Conf snowflakes point at the public bot's emoji server. Dedicated installs
+  // ship the same icons under `/application-emojis/` and register them on the
+  // Discord *application* at boot — see ApplicationEmojiSync — so they render
+  // without spending a guild's emoji slots. Application mentions win once
+  // [[installApplicationEmojis]] has run; conf ids remain the fallback.
+  @volatile private var applicationEmojis: Map[String, String] = Map.empty
 
- /** The nine bar-segment emoji, keyed the way [[com.tibiabot.presentation.Bars]]
-  *  asks for them: a colour and a position in the run. */
- val barEmoji: Map[(String, String), String] = (
-   for {
-     colour <- List("green", "red", "empty")
-     shape <- List("start", "mid", "end")
-   } yield (colour, shape) -> discord.getString(s"bar-$colour-$shape-emoji")
- ).toMap
- val primalEmoji: String = discord.getString("primal-emoji")
- val hazardEmoji: String = discord.getString("hazard-emoji")
- val yesEmoji: String = discord.getString("yes-emoji")
- val noEmoji: String = discord.getString("no-emoji")
- val letterEmoji: String = discord.getString("letter-emoji")
- val goldEmoji: String = discord.getString("gold-emoji")
+  /** Prefer application-emoji mentions once [[installApplicationEmojis]] has run. */
+  def installApplicationEmojis(mentions: Map[String, String]): Unit =
+    applicationEmojis = mentions
 
- /** The daily post's special-kill icons, by the key
-  *  [[com.tibiabot.statistics.SpecialKills]] holds them under — which is not the
-  *  race the endpoint counts them by. Empty for a boss nothing is configured
-  *  for, which renders as no icon rather than a gap. */
- val specialKillEmojis: Map[String, String] =
-   discord.getObject("special-kill-emojis").asScala.map {
-     case (key, value) => key -> value.unwrapped().toString
-   }.toMap
+  private def emoji(name: String, confKey: String): String =
+    applicationEmojis.getOrElse(name, discord.getString(confKey))
 
- val bossEmoji: String = discord.getString("boss-emoji")
- val creatureEmoji: String = discord.getString("creature-emoji")
- val torchOnEmoji: String = discord.getString("torch-on-emoji")
- val torchOffEmoji: String = discord.getString("torch-off-emoji")
- val satchelEmoji: String = discord.getString("satchel-emoji")
- val dreamScarEmoji: String = discord.getString("dreamscar-emoji")
- val masslogEmoji: String = discord.getString("masslog-emoji")
- val bountyEmoji: String = discord.getString("bounty-emoji")
- val dromeEmoji: String = discord.getString("drome-emoji")
- // Skill advances — see com.tibiabot.presentation.SkillEmojis.
- val swordEmoji: String = discord.getString("sword-emoji")
- val clubEmoji: String = discord.getString("club-emoji")
- val axeEmoji: String = discord.getString("axe-emoji")
- val bowEmoji: String = discord.getString("bow-emoji")
- val shieldEmoji: String = discord.getString("shield-emoji")
- val fistEmoji: String = discord.getString("fist-emoji")
- val mlvlEmoji: String = discord.getString("mlvl-emoji")
+  def nemesisEmoji: String = emoji("nemesis", "nemesis-emoji")
+  def archfoeEmoji: String = emoji("archfoe", "archfoe-emoji")
+  def baneEmoji: String = emoji("bane", "bane-emoji")
+  def summonEmoji: String = emoji("summon", "summon-emoji")
+  def allyGuild: String = emoji("allyguild", "allyguild-emoji")
+  def otherGuild: String = emoji("otherguild", "otherguild-emoji")
+  def enemyGuild: String = emoji("enemyguild", "enemyguild-emoji")
+  def ally: String = emoji("ally", "ally-emoji")
+  def enemy: String = emoji("enemy", "enemy-emoji")
+  def mkEmoji: String = emoji("mortalkombat", "mk-emoji")
+  def cubeEmoji: String = emoji("cube", "cube-emoji")
+  def svarGreenEmoji: String = emoji("greenhorn", "svar-green-emoji")
+  def svarScrapperEmoji: String = emoji("scrapper", "svar-scrapper-emoji")
+  def svarWarlordEmoji: String = emoji("warlord", "svar-warlord-emoji")
+  def zelosEmoji: String = emoji("zelos", "zelos-emoji")
+  def libEmoji: String = emoji("library", "library-emoji")
+  def hodEmoji: String = emoji("hod", "hod-emoji")
+  def feruEmoji: String = emoji("feru", "feru-emoji")
+  def inqEmoji: String = emoji("inq", "inq-emoji")
+  def kilmareshEmoji: String = emoji("kilmaresh", "kilmaresh-emoji")
+  def exivaEmoji: String = emoji("exiva", "exiva-emoji")
+  def indentEmoji: String = emoji("indent", "indent-emoji")
+  def dailyEmoji: String = emoji("daily", "daily-emoji")
+  def levelUpEmoji: String = emoji("levelup", "levelup-emoji")
+  /** The falling counterpart to [[levelUpEmoji]] — experience lost rather than
+   *  gained. The statistics post uses the pair in place of a + and a - sign. */
+  def newsEmoji: String = emoji("news", "news-emoji")
+  def levelDownEmoji: String = emoji("lvldown", "lvldown-emoji")
+
+  /** The nine bar-segment emoji, keyed the way [[com.tibiabot.presentation.Bars]]
+   *  asks for them: a colour and a position in the run. */
+  def barEmoji: Map[(String, String), String] = (
+    for {
+      colour <- List("green", "red", "empty")
+      shape <- List("start", "mid", "end")
+      name = s"${colour}_$shape"
+    } yield (colour, shape) -> emoji(name, s"bar-$colour-$shape-emoji")
+  ).toMap
+  def primalEmoji: String = emoji("bagprimal", "primal-emoji")
+  def hazardEmoji: String = emoji("hazard", "hazard-emoji")
+  def yesEmoji: String = emoji("yes", "yes-emoji")
+  def noEmoji: String = emoji("no", "no-emoji")
+  def letterEmoji: String = emoji("letter", "letter-emoji")
+  def goldEmoji: String = emoji("gold", "gold-emoji")
+
+  /** The daily post's special-kill icons, by the key
+   *  [[com.tibiabot.statistics.SpecialKills]] holds them under — which is not the
+   *  race the endpoint counts them by. Empty for a boss nothing is configured
+   *  for, which renders as no icon rather than a gap. Application emojis win
+   *  for keys we ship (phosphorus, bakragore, …). */
+  def specialKillEmojis: Map[String, String] =
+    discord.getObject("special-kill-emojis").asScala.map {
+      case (key, value) => key -> applicationEmojis.getOrElse(key, value.unwrapped().toString)
+    }.toMap
+
+  def bossEmoji: String = emoji("boss", "boss-emoji")
+  def creatureEmoji: String = emoji("creature", "creature-emoji")
+  def torchOnEmoji: String = emoji("torchon", "torch-on-emoji")
+  def torchOffEmoji: String = emoji("torchoff", "torch-off-emoji")
+  def satchelEmoji: String = emoji("satchel", "satchel-emoji")
+  def dreamScarEmoji: String = emoji("dreamscar", "dreamscar-emoji")
+  def masslogEmoji: String = emoji("masslog", "masslog-emoji")
+  def bountyEmoji: String = emoji("bounty", "bounty-emoji")
+  def dromeEmoji: String = emoji("drome", "drome-emoji")
+  // Skill advances — see com.tibiabot.presentation.SkillEmojis.
+  def swordEmoji: String = emoji("sword", "sword-emoji")
+  def clubEmoji: String = emoji("club", "club-emoji")
+  def axeEmoji: String = emoji("axe", "axe-emoji")
+  def bowEmoji: String = emoji("bow", "bow-emoji")
+  def shieldEmoji: String = emoji("shield", "shield-emoji")
+  def fistEmoji: String = emoji("fist", "fist-emoji")
+  def mlvlEmoji: String = emoji("mlvl", "mlvl-emoji")
   // Rate limiting configuration
   val globalMessageDelayMs: Int = discord.getInt("global-message-delay-ms")
   val onlineListMessageDelayMs: Int = discord.getInt("online-list-message-delay-ms")

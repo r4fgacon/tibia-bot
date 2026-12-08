@@ -82,9 +82,9 @@ final class JdbcLegacyWorldTransferMigration(connectionProvider: ConnectionProvi
     JdbcSupport.withConnection(connectionProvider.cache) { conn =>
       val statement = conn.prepareStatement(
         s"""
-           |INSERT INTO world_transfers(world, name, former_worlds, detected)
-           |VALUES (?,?,?,?)
-           |ON CONFLICT (world, name)
+           |INSERT INTO world_transfers(world, name, former_worlds, detected, direction)
+           |VALUES (?,?,?,?,?)
+           |ON CONFLICT (world, name, direction)
            |DO UPDATE SET
            |  former_worlds = excluded.former_worlds,
            |  detected = excluded.detected
@@ -99,6 +99,7 @@ final class JdbcLegacyWorldTransferMigration(connectionProvider: ConnectionProvi
         statement.setString(2, name.toLowerCase)
         statement.setString(3, formerWorlds)
         statement.setTimestamp(4, detected)
+        statement.setString(5, "in")
         statement.addBatch()
       }
       // Summed rather than counted off the batch length: a row the ON CONFLICT

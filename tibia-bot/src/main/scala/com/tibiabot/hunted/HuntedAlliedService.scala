@@ -122,7 +122,7 @@ final class HuntedAlliedService(
     cacheRepository.addToList(name, formerNames, world, formerWorlds, guild, level, vocation, lastLogin, updatedTime)
 
   private def dateStringToEpochSeconds(dateString: String): String =
-    com.tibiabot.presentation.RecentLogin.stamp(dateString, java.time.Instant.now())
+    com.tibiabot.presentation.RecentLogin.stamp(dateString, java.time.Instant.now(), Config.dailyEmoji)
 
   def addHuntedToDatabase(guild: Guild, option: String, name: String, reason: String, reasonText: String,
                           addedBy: String, tradedWhenAdded: Boolean = false, tag: String = ""): Unit =

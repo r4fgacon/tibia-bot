@@ -19,7 +19,7 @@ object WorldManager extends StrictLogging {
   // to the last good value, then the static list.
   //
   // The 1h default is our own policy and nothing to do with the endpoint: Kong
-  // holds /v4/worlds and /v4/world/:name for only ~60s, and a self-hosted
+  // holds /v5/worlds and /v5/world/:name for only ~60s, and a self-hosted
   // TibiaData instance does not cache them at all. So this TTL — not anything
   // upstream — is what decides how long a newly released world stays invisible
   // to /setup.

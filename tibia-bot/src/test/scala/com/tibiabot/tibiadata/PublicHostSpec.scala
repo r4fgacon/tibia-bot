@@ -12,38 +12,38 @@ class PublicHostSpec extends AnyWordSpec with Matchers {
   "the public host test" should {
 
     "recognise the shared API the character and world endpoints use" in {
-      TibiaDataClient.isPublicHost(Uri("https://api.tibiadata.com/v4/character/Bubble")) shouldBe true
-      TibiaDataClient.isPublicHost(Uri("https://api.tibiadata.com/v4/highscores/Antica/swordfighting/all/1")) shouldBe true
+      TibiaDataClient.isPublicHost(Uri("https://api.tibiadata.com/v5/character/Bubble")) shouldBe true
+      TibiaDataClient.isPublicHost(Uri("https://api.tibiadata.com/v5/highscores/Antica/swordfighting/all/1")) shouldBe true
     }
 
     "recognise staging as a shared edge too, not as an instance we run" in {
-      // Character on-demand falls back here when production /v4/character 502s.
+      // Character on-demand falls back here when production /v5/character 502s.
       // Filing that traffic under the local counter would make an outage look
       // like load on our droplet.
-      TibiaDataClient.isPublicHost(Uri("https://dev.tibiadata.com/v4/character/Bubble")) shouldBe true
-      TibiaDataClient.isPublicHost(Uri("https://DEV.TibiaData.com/v4/character/Bubble")) shouldBe true
+      TibiaDataClient.isPublicHost(Uri("https://dev.tibiadata.com/v5/character/Bubble")) shouldBe true
+      TibiaDataClient.isPublicHost(Uri("https://DEV.TibiaData.com/v5/character/Bubble")) shouldBe true
     }
 
     "treat every other host as an instance we run" in {
       // The three shapes TIBIADATA_HOST actually takes: container DNS on blue,
       // the private network address red reaches it on, and CI's localhost.
-      TibiaDataClient.isPublicHost(Uri("http://tibiadata-api:8080/v4/highscores/Antica/magiclevel/monks/1")) shouldBe false
-      TibiaDataClient.isPublicHost(Uri("http://10.124.0.3:8081/v4/boostablebosses")) shouldBe false
-      TibiaDataClient.isPublicHost(Uri("http://localhost:8081/v4/creatures")) shouldBe false
+      TibiaDataClient.isPublicHost(Uri("http://tibiadata-api:8080/v5/highscores/Antica/magiclevel/monks/1")) shouldBe false
+      TibiaDataClient.isPublicHost(Uri("http://10.124.0.3:8081/v5/boostablebosses")) shouldBe false
+      TibiaDataClient.isPublicHost(Uri("http://localhost:8081/v5/creatures")) shouldBe false
     }
 
     "read the public API as public even when it is what TIBIADATA_HOST points at" in {
       // The local .env does exactly this, so a config-derived split would file
       // every development request as load on an instance that does not exist.
-      TibiaDataClient.isPublicHost(Uri("https://api.tibiadata.com/v4/creatures")) shouldBe true
+      TibiaDataClient.isPublicHost(Uri("https://api.tibiadata.com/v5/creatures")) shouldBe true
     }
 
     "ignore case, since a host name is not case sensitive" in {
-      TibiaDataClient.isPublicHost(Uri("https://API.TibiaData.com/v4/worlds")) shouldBe true
+      TibiaDataClient.isPublicHost(Uri("https://API.TibiaData.com/v5/worlds")) shouldBe true
     }
 
     "call a hostless URI public rather than inflating the figure that has to be true" in {
-      TibiaDataClient.isPublicHost(Uri("/v4/worlds")) shouldBe true
+      TibiaDataClient.isPublicHost(Uri("/v5/worlds")) shouldBe true
     }
   }
 

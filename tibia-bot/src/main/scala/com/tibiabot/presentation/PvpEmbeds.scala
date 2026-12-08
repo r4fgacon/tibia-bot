@@ -54,27 +54,32 @@ object PvpEmbeds {
       xpDown: String,
       jumpUrl: String => Option[String]
   ): List[MessageEmbed] = {
-    val sections = List(
-      Some(List(
-        "## :dagger: PVP",
-        Bars.split(
-          Bars.weigh(frags.enemyLevels, frags.enemiesKilled, barScale.referenceLevel),
-          Bars.weigh(frags.allyLevels, frags.alliesKilled, barScale.referenceLevel),
-          barEmoji, barScale.ceiling),
-        s"**${frags.enemiesKilled}** enemies killed vs **${frags.alliesKilled}** allies killed").mkString("\n")),
-      if (frags.fraggers.isEmpty) None
-      else Some(section("Most Kills", frags.fraggers.map(fraggerLine(_, sideIcon, vocationOf)))),
-      if (frags.mostWanted.isEmpty) None
-      else Some(section("Most Deaths", frags.mostWanted.map(repeatLine(_, sideIcon, vocationOf)))),
-      if (enemyLosses.isEmpty) None
-      else Some(section("Most Exp Lost", enemyLosses.map(lossLine(_, sideIcon, xpDown)))),
-      frags.topEnemyKilled.map(kill =>
-        section("Top Enemy Killed", List(killLine(kill, sideIcon, vocationOf, jumpUrl)))),
-      frags.topAllyKilled.map(kill =>
-        section("Top Ally Killed", List(killLine(kill, sideIcon, vocationOf, jumpUrl))))
-    ).flatten
+    // A quiet day used to still print an empty bar and "0 vs 0". Nothing to
+    // read there, so the section stays off until somebody actually died.
+    if (frags.isEmpty && enemyLosses.isEmpty) Nil
+    else {
+      val sections = List(
+        Some(List(
+          "## :dagger: PVP",
+          Bars.split(
+            Bars.weigh(frags.enemyLevels, frags.enemiesKilled, barScale.referenceLevel),
+            Bars.weigh(frags.allyLevels, frags.alliesKilled, barScale.referenceLevel),
+            barEmoji, barScale.ceiling),
+          s"**${frags.enemiesKilled}** enemies killed vs **${frags.alliesKilled}** allies killed").mkString("\n")),
+        if (frags.fraggers.isEmpty) None
+        else Some(section("Most Kills", frags.fraggers.map(fraggerLine(_, sideIcon, vocationOf)))),
+        if (frags.mostWanted.isEmpty) None
+        else Some(section("Most Deaths", frags.mostWanted.map(repeatLine(_, sideIcon, vocationOf)))),
+        if (enemyLosses.isEmpty) None
+        else Some(section("Most Exp Lost", enemyLosses.map(lossLine(_, sideIcon, xpDown)))),
+        frags.topEnemyKilled.map(kill =>
+          section("Top Enemy Killed", List(killLine(kill, sideIcon, vocationOf, jumpUrl)))),
+        frags.topAllyKilled.map(kill =>
+          section("Top Ally Killed", List(killLine(kill, sideIcon, vocationOf, jumpUrl))))
+      ).flatten
 
-    EmbedPages.build(PvpColor, sections.mkString("\n"))
+      EmbedPages.build(PvpColor, sections.mkString("\n"))
+    }
   }
 
   private def section(title: String, rows: List[String]): String =

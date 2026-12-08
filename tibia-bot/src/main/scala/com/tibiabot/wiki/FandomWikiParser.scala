@@ -1,11 +1,13 @@
 package com.tibiabot.wiki
 
 import com.tibiabot.domain.{BossEntry, DreamScarSnapshot}
+import com.tibiabot.domain.time.DreamScarOffsets
 import org.jsoup.Jsoup
 
 import java.time.DayOfWeek
 import scala.jdk.CollectionConverters._
 import scala.util.Try
+import scala.util.matching.Regex
 
 /** Pure HTML parsing for the Fandom wiki pages, split out from the HTTP fetch so
  *  it can be unit-tested with fixture HTML. Logic moved verbatim from BotApp's
@@ -19,6 +21,9 @@ object FandomWikiParser {
   /** The same sentence names the default-offset boss. Stop at the period so a
    *  later sentence can't get pulled in. */
   private val MostWorlds = """boss on most worlds should be ([^.]+)""".r
+
+  private val OffsetsBase = """#expr:(\d+)\+""".r
+  private val OffsetWorld: Regex = """\|([A-Za-z]+)=(\d+)""".r
 
   /** The boss table, the day the page thinks it is, and the most-worlds boss,
     *  together — a caller checking freshness needs all three from the same read. */
@@ -37,6 +42,16 @@ object FandomWikiParser {
     MostWorlds.findFirstMatchIn(Jsoup.parse(html).text())
       .map(_.group(1).trim)
       .filter(_.nonEmpty)
+
+  /** World extras from `Template:Dream_Scar_Boss/Offsets` wikitext. */
+  def parseDreamScarOffsets(wikitext: String): Option[DreamScarOffsets] =
+    OffsetsBase.findFirstMatchIn(wikitext).map { baseMatch =>
+      val extras = OffsetWorld
+        .findAllMatchIn(wikitext)
+        .map(m => m.group(1) -> m.group(2).toInt)
+        .toMap
+      DreamScarOffsets(baseMatch.group(1).toInt, extras)
+    }
 
   def parseDreamScarBosses(html: String): List[BossEntry] = {
 

@@ -1,6 +1,6 @@
 package com.tibiabot.persistence.jdbc
 
-import com.tibiabot.domain.WorldTransfer
+import com.tibiabot.domain.{TransferDirection, WorldTransfer}
 import com.tibiabot.persistence.{ConnectionProvider, WorldTransferRepository}
 
 import java.sql.Timestamp
@@ -15,7 +15,8 @@ final class JdbcWorldTransferRepository(connectionProvider: ConnectionProvider) 
 
   def getTransfers(world: String): List[WorldTransfer] =
     JdbcSupport.withConnection(connectionProvider.cache) { conn =>
-      val statement = conn.prepareStatement("SELECT name,former_worlds,detected FROM world_transfers WHERE world = ?;")
+      val statement = conn.prepareStatement(
+        "SELECT name,former_worlds,detected,direction FROM world_transfers WHERE world = ?;")
       statement.setString(1, world)
       val result = statement.executeQuery()
 
@@ -25,21 +26,28 @@ final class JdbcWorldTransferRepository(connectionProvider: ConnectionProvider) 
         val formerWorlds = Option(result.getString("former_worlds")).getOrElse("")
         val formerWorldsList = formerWorlds.split(",").toList.filter(_.nonEmpty)
         val detectedTemporal = Option(result.getTimestamp("detected").toInstant).getOrElse(Instant.parse("2022-01-01T01:00:00Z"))
+        val direction = TransferDirection.fromKey(Option(result.getString("direction")).getOrElse("in"))
 
-        results += WorldTransfer(name, formerWorldsList, detectedTemporal.atZone(ZoneOffset.UTC))
+        results += WorldTransfer(name, formerWorldsList, detectedTemporal.atZone(ZoneOffset.UTC), direction)
       }
 
       statement.close()
       results.toList
     }
 
-  def record(world: String, name: String, formerWorlds: List[String], detectedAt: ZonedDateTime): Unit =
+  def record(
+    world: String,
+    name: String,
+    formerWorlds: List[String],
+    detectedAt: ZonedDateTime,
+    direction: TransferDirection = TransferDirection.In
+  ): Unit =
     JdbcSupport.withConnection(connectionProvider.cache) { conn =>
       val statement = conn.prepareStatement(
         s"""
-           |INSERT INTO world_transfers(world, name, former_worlds, detected)
-           |VALUES (?,?,?,?)
-           |ON CONFLICT (world, name)
+           |INSERT INTO world_transfers(world, name, former_worlds, detected, direction)
+           |VALUES (?,?,?,?,?)
+           |ON CONFLICT (world, name, direction)
            |DO UPDATE SET
            |  former_worlds = excluded.former_worlds,
            |  detected = excluded.detected;
@@ -51,17 +59,20 @@ final class JdbcWorldTransferRepository(connectionProvider: ConnectionProvider) 
       statement.setString(2, name.toLowerCase)
       statement.setString(3, formerWorlds.mkString(","))
       statement.setTimestamp(4, Timestamp.from(detectedAt.toInstant))
+      statement.setString(5, direction.key)
       statement.executeUpdate()
 
       statement.close()
     }
 
-  def remove(world: String, name: String): Unit =
+  def remove(world: String, name: String, direction: TransferDirection = TransferDirection.In): Unit =
     JdbcSupport.withConnection(connectionProvider.cache) { conn =>
-      val statement = conn.prepareStatement("DELETE FROM world_transfers WHERE world = ? AND name = ?;")
+      val statement = conn.prepareStatement(
+        "DELETE FROM world_transfers WHERE world = ? AND name = ? AND direction = ?;")
       statement.setString(1, world)
       // Lowercased to match how `record` writes the key.
       statement.setString(2, name.toLowerCase)
+      statement.setString(3, direction.key)
       statement.executeUpdate()
 
       statement.close()

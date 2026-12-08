@@ -24,9 +24,26 @@ case class Players(name: String, reason: String, reasonText: String, addedBy: St
                    flaggedAt: String = "", tag: String = "")
 case class PlayerCache(name: String, formerNames: List[String], guild: String, updatedTime: ZonedDateTime)
 
+/** Direction of an announced world transfer relative to the tracked world. */
+sealed trait TransferDirection { def key: String }
+object TransferDirection {
+  case object In extends TransferDirection { val key = "in" }
+  case object Out extends TransferDirection { val key = "out" }
+  def fromKey(key: String): TransferDirection =
+    if (key != null && key.equalsIgnoreCase(Out.key)) Out else In
+}
+
 /** A world transfer already posted to a discord's activity channel. `formerWorlds`
- *  is the character's former-worlds list as it read when posted, so a *later*
- *  transfer — which changes that list — is told apart from the one just posted.
+ *  is the character's former-worlds list as it read when posted (for arrivals),
+ *  or the destination world(s) for departures, so a *later* transfer — which
+ *  changes that list — is told apart from the one just posted.
  *  `name` is stored lowercased: nothing is displayed from this record, it is only
- *  ever matched against, and the display name comes from the live character sheet. */
-case class WorldTransfer(name: String, formerWorlds: List[String], detectedAt: ZonedDateTime)
+ *  ever matched against, and the display name comes from the live character sheet.
+ *  `direction` keeps an arrival and a later departure as two records, so
+ *  announcing one cannot erase the other's suppression. */
+case class WorldTransfer(
+  name: String,
+  formerWorlds: List[String],
+  detectedAt: ZonedDateTime,
+  direction: TransferDirection = TransferDirection.In
+)

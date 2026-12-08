@@ -91,11 +91,8 @@ class PvpEmbedsSpec extends AnyFunSuite with Matchers {
     description.linesIterator.toList(1).count(_ == 'g') should be <= 4
   }
 
-  test("nobody died at all and the bar is all track") {
-    val bar = build(tally(enemies = 0, allies = 0)).getDescription.linesIterator.toList(1)
-    bar.count(_ == 'e') shouldBe Bars.Segments
-    bar.count(_ == 'g') shouldBe 0
-    bar.count(_ == 'r') shouldBe 0
+  test("nobody died at all and the PVP embed stays off") {
+    pages(tally(enemies = 0, allies = 0)) shouldBe Nil
   }
 
   // --- the fragger list ----------------------------------------------------

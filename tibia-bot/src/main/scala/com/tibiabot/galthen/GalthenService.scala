@@ -1,5 +1,6 @@
 package com.tibiabot.galthen
 
+import com.tibiabot.Config
 import com.tibiabot.discord.DiscordGateway
 import com.tibiabot.domain.SatchelStamp
 import com.tibiabot.domain.time.SatchelCooldown
@@ -101,7 +102,7 @@ final class GalthenService(
             val displayTag = if (stamp.tag.nonEmpty) s"**`${stamp.tag}`**" else Names.user(user.getName)
             embed.setColor(178877)
             embed.setThumbnail("https://www.tibiawiki.com.br/wiki/Special:Redirect/file/Galthen's_Satchel.gif")
-            embed.setDescription(s"<:satchel:1030348072577945651> cooldown for $displayTag expired <t:$cooldown:R>\n\nMark it as **Collected** and I will message you when the 30 day cooldown expires.")
+            embed.setDescription(s"${Config.satchelEmoji} cooldown for $displayTag expired <t:$cooldown:R>\n\nMark it as **Collected** and I will message you when the 30 day cooldown expires.")
 
             val onFailure = undeliverable(stamp.user)
             user.openPrivateChannel().queue((privateChannel: PrivateChannel) => {

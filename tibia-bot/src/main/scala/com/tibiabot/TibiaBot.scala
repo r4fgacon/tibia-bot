@@ -340,18 +340,28 @@ class TibiaBot(
         // Matched on former names too: the record is keyed by whatever the
         // character was called when written, so looking only under the current name
         // reads a renamed character as a stranger and reposts their old transfer.
+        val transferRecords = BotApp.worldTransfersData.getOrElse(world, List())
         val postedTransfer = presentation.WorldTransfers.postedFor(
-          BotApp.worldTransfersData.getOrElse(world, List()), charName, formerNamesList)
+          transferRecords, charName, formerNamesList)
+        val postedOutgoing = presentation.WorldTransfers.postedFor(
+          transferRecords, charName, formerNamesList, domain.TransferDirection.Out)
         // A record filed under a dropped name is moved onto the live one. Only
         // here: the rename branch below fires only for characters with an activity
         // row, and an untracked arrival has none.
-        if (postedTransfer.exists(!_.name.equalsIgnoreCase(charName))) {
+        if (postedTransfer.exists(!_.name.equalsIgnoreCase(charName)) ||
+            postedOutgoing.exists(!_.name.equalsIgnoreCase(charName))) {
           BotApp.rekeyWorldTransfer(world, charName, formerNamesList)
         }
         val transferSources = presentation.WorldTransfers.unreported(
           char.character.character.world, world, formerWorldsList, postedTransfer.map(_.formerWorlds))
         transferSources.foreach { arrivedFrom =>
           BotApp.recordWorldTransfer(world, charName, arrivedFrom, ZonedDateTime.now())
+        }
+        val transferDestination = presentation.WorldTransfers.unreportedOutgoing(
+          char.character.character.world, world, formerWorldsList, postedOutgoing.map(_.formerWorlds))
+        transferDestination.foreach { leftFor =>
+          BotApp.recordWorldTransfer(
+            world, charName, List(leftFor), ZonedDateTime.now(), domain.TransferDirection.Out)
         }
 
         // update the guildIcon depending on the discord this would be posted to
@@ -405,21 +415,26 @@ class TibiaBot(
               val trackedHere = huntedGuildCheck || allyGuildCheck || huntedPlayerCheck || allyPlayerCheck
               val notableStranger = charLevel >= presentation.WorldTransfers.UntrackedMinLevel
               if (trackedHere || notableStranger) {
-                transferSources.foreach { arrivedFrom =>
-                  if (activityTextChannel != null) {
-                    if (activityTextChannel.canTalk() || (!Config.prod)) {
-                      val activityEmbed = new EmbedBuilder()
-                      activityEmbed.setDescription(s"$charVocation **$charLevel** — **[$charName](${charUrl(charName)})** transferred in from **${presentation.WorldTransfers.sourceText(arrivedFrom)}**.")
-                      activityEmbed.setColor(
-                        if (trackedHere) presentation.GuildActivity.activityColor(huntedGuildCheck || huntedPlayerCheck, allyGuildCheck || allyPlayerCheck)
-                        else presentation.GuildActivity.untrackedColor)
-                      // Arrow matches the colour: red for a hunted arrival, green for an
-                      // allied one, grey for a stranger over the bar.
-                      activityEmbed.setThumbnail(presentation.WorldTransfers.thumbnail(
-                        huntedGuildCheck || huntedPlayerCheck, allyGuildCheck || allyPlayerCheck))
-                      sendMessageWithRateLimit(activityTextChannel, "activity", embed = Some(activityEmbed))
-                    }
+                def postTransfer(description: String): Unit =
+                  if (activityTextChannel != null && (activityTextChannel.canTalk() || (!Config.prod))) {
+                    val activityEmbed = new EmbedBuilder()
+                    activityEmbed.setDescription(description)
+                    activityEmbed.setColor(
+                      if (trackedHere) presentation.GuildActivity.activityColor(huntedGuildCheck || huntedPlayerCheck, allyGuildCheck || allyPlayerCheck)
+                      else presentation.GuildActivity.untrackedColor)
+                    // Arrow matches the colour: red for a hunted move, green for an
+                    // allied one, grey for a stranger over the bar.
+                    activityEmbed.setThumbnail(presentation.WorldTransfers.thumbnail(
+                      huntedGuildCheck || huntedPlayerCheck, allyGuildCheck || allyPlayerCheck))
+                    sendMessageWithRateLimit(activityTextChannel, "activity", embed = Some(activityEmbed))
                   }
+                transferSources.foreach { arrivedFrom =>
+                  postTransfer(
+                    s"$charVocation **$charLevel** — **[$charName](${charUrl(charName)})** transferred in from **${presentation.WorldTransfers.sourceText(arrivedFrom)}**.")
+                }
+                transferDestination.foreach { leftFor =>
+                  postTransfer(
+                    s"$charVocation **$charLevel** — **[$charName](${charUrl(charName)})** transferred out to **$leftFor**.")
                 }
               }
 
